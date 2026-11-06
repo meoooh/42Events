@@ -65,7 +65,7 @@ Run `python3 scripts/package_chrome.py` to create the upload ZIP in `dist/`. The
 
 ## Support
 
-If you encounter any issues or have suggestions, please [open an issue](https://github.com/meoooh/42Events/issues/new) in this repository. or contact [me](https://profile-v3.intra.42.fr/users/hangkim)
+If you encounter any issues or have suggestions, please [open an issue](https://github.com/meoooh/42Events/issues/new) in this repository. or contact [me](https://profile-v3.intra.42.fr/users/hakim2)
 
 ---
 
