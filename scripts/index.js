@@ -346,6 +346,17 @@ function addCalendarButtonForDetailPage() {
   });
 }
 
+/** Return a short label for events that happen today or tomorrow. */
+function relativeEventDayLabel(eventDate, currentDate = new Date()) {
+  const isSameLocalDay = (left, right) => left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() && left.getDate() === right.getDate();
+
+  if (isSameLocalDay(eventDate, currentDate)) return 'Today';
+
+  const tomorrow = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate() + 1);
+  return isSameLocalDay(eventDate, tomorrow) ? 'D-1' : null;
+}
+
 // Main logic for event list pages
 waitForElement('.clear-both', () => {
   const appElement = document.getElementsByClassName("App")[0];
@@ -355,6 +366,15 @@ waitForElement('.clear-both', () => {
     const elWithKey = el[reactKey];
     const ftEvent = elWithKey.child.dependencies.firstContext.memoizedValue.event;
     const beginAt = new Date(ftEvent.beginAt + 'Z');
+
+    const dateColumn = el.querySelector("div.w-20.pt-2.pb-4.flex-shrink-0");
+    const dayLabel = dateColumn && Array.from(dateColumn.children)
+      .find((child) => /^\d{1,2}$/.test(child.textContent.trim()));
+    const relativeDayLabel = relativeEventDayLabel(beginAt);
+    if (dayLabel && relativeDayLabel) {
+      dayLabel.title = String(beginAt.getDate());
+      dayLabel.textContent = relativeDayLabel;
+    }
 
     // Emphasize the registration badge in the event list.
     const statusBadge = el.querySelector(':scope > .absolute.uppercase');
@@ -383,8 +403,7 @@ waitForElement('.clear-both', () => {
       minute: "2-digit"
     });
 
-    el.querySelector("div.w-20.pt-2.pb-4.flex-shrink-0").innerHTML +=
-      `<div class="font-bold">${localTime}</div>`;
+    dateColumn.innerHTML += `<div class="font-bold">${localTime}</div>`;
   });
 });
 

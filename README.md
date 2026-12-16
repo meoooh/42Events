@@ -42,6 +42,7 @@ git clone https://github.com/meoooh/42Events.git # copy & paste this
 - After installation, simply refresh your 42 profile page.
 - The extension will automatically enhance your experience.
 - Event times on the profile event list use your browser's local timezone.
+- Agenda dates show `Today` for today's events and `D-1` for tomorrow's events; hover to see the day number.
 - Open an event and select the calendar button to prepare a Google Calendar event. Review its details before saving; the extension does not save calendar entries automatically.
 - An existing 42 account is required to access 42 Intra.
 
