@@ -1,0 +1,11 @@
+{
+  "name": "42events-extension",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "test": "TZ=Europe/Berlin node --test && python3 -m unittest discover -s tests -p 'test_*.py'"
+  },
+  "devDependencies": {
+    "jsdom": "^29.0.0"
+  }
+}

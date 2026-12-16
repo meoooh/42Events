@@ -15,6 +15,6 @@ output = ROOT / "dist" / f"42-events-chrome-{manifest['version']}.zip"
 output.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
     archive.writestr("manifest.json", json.dumps(manifest, indent=2) + "\n")
-    for name in ("icon.png", "index.html", "libs/jquery-3.7.1.min.js", "scripts/index.js", "PRIVACY.md"):
+    for name in ("icon.png", "index.html", "scripts/index.js", "PRIVACY.md"):
         archive.write(ROOT / name, name)
 print(output)

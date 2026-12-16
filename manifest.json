@@ -1,7 +1,7 @@
 {
   "name": "42 Events",
   "description": "See 42 Intra event times in your local timezone and open events in Google Calendar.",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "manifest_version": 3,
   "icons": {
     "128": "icon.png"
@@ -13,13 +13,15 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "{aa149e2e-9875-4db8-9518-89fd59eb0f59}",
-      "strict_min_version": "58.0"
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": ["websiteContent"]
+      }
     }
   },
   "content_scripts": [
     {
       "js": [
-        "libs/jquery-3.7.1.min.js",
         "scripts/index.js"
       ],
       "run_at": "document_idle",

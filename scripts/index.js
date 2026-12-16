@@ -83,21 +83,15 @@ linkifyVisibleEvents();
  * @param {string|Date} dateInput
  * @returns {string}
  */
-function convertDate(date) {
-  // Google Calendar expects UTC times with Z suffix
-  // The date object is already in local time, getUTC methods will give us the correct UTC values
-  date = new Date(date + 'Z');
-  const year = date.getUTCFullYear();
-  const month = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(date.getUTCDate()).padStart(2, '0');
-  const hour = String(date.getUTCHours()).padStart(2, '0');
-  const minute = String(date.getUTCMinutes()).padStart(2, '0');
-  const second = String(date.getUTCSeconds()).padStart(2, '0');
-  return `${year}${month}${day}T${hour}${minute}${second}Z`;
+function convertDate(dateInput) {
+  const date = parseEventDate(dateInput);
+  if (!Number.isFinite(date.getTime())) return '';
+  return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
 
 /** Parse API timestamps as UTC unless an explicit timezone is present. */
 function parseEventDate(value) {
+  if (value instanceof Date) return new Date(value.getTime());
   if (typeof value !== 'string' || !value.trim()) return new Date(NaN);
   return new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : value + 'Z');
 }
@@ -175,7 +169,7 @@ function addCalendarButton(eventObj) {
     titleLink.rel = 'noopener noreferrer';
   }
   const description =
-    Array.from(jQuery.trim(eventObj.description).replaceAll('\r', ''))
+    Array.from(String(eventObj.description ?? '').trim().replaceAll('\r', ''))
       .slice(0, 200).join('') + '...\n\nSee Detail: ' +
     permalink;
 
@@ -260,16 +254,31 @@ function parseDateAndDuration(dateText, durationText) {
   const monthIndex = monthNames.indexOf(monthName);
   if (monthIndex === -1) return null;
 
-  // Create date as UTC directly (17:00 CEST = 15:00 UTC)
-  // We subtract 2 hours from CEST to get UTC
-  const startDate = new Date(Date.UTC(
-    parseInt(year),
-    monthIndex,
-    parseInt(day),
-    parseInt(hours) - 2, // CEST is UTC+2
-    parseInt(minutes),
-    0
-  ));
+  // 42 publishes these wall-clock times in Berlin time. Resolve the zone's
+  // offset for the event date so winter events use CET and summer events CEST.
+  const yearNumber = parseInt(year, 10);
+  const monthNumber = monthIndex + 1;
+  const dayNumber = parseInt(day, 10);
+  const hourNumber = parseInt(hours, 10);
+  const minuteNumber = parseInt(minutes, 10);
+  const localAsUtc = Date.UTC(yearNumber, monthIndex, dayNumber, hourNumber, minuteNumber);
+  const berlinFormatter = new Intl.DateTimeFormat('en-US-u-nu-latn', {
+    timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+  });
+  let startTimestamp = localAsUtc;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const parts = Object.fromEntries(berlinFormatter.formatToParts(new Date(startTimestamp))
+      .filter(({ type }) => type !== 'literal')
+      .map(({ type, value }) => [type, Number(value)]));
+    const berlinWallAsUtc = Date.UTC(
+      parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second
+    );
+    const adjustedTimestamp = startTimestamp + localAsUtc - berlinWallAsUtc;
+    if (adjustedTimestamp === startTimestamp) break;
+    startTimestamp = adjustedTimestamp;
+  }
+  const startDate = new Date(startTimestamp);
 
   // Parse duration text
   const durationMatch = durationText.match(/for\s+about\s+(\d+)\s+hours?/);
@@ -294,21 +303,20 @@ function addCalendarButtonForDetailPage() {
 
   const addButton = () => {
     // Check if already added
-    if ($('#calendar-link-42events').length > 0) {
+    if (document.getElementById('calendar-link-42events')) {
       return;
     }
 
     // Find Subscribe button exactly as shown
-    const subscribeBtn = $('a[href*="/events_users"]:contains("Subscribe")');
-
-    if (subscribeBtn.length === 0) {
-      return;
-    }
+    const subscribeBtn = Array.from(document.querySelectorAll('a[href*="/events_users"]'))
+      .find((link) => link.textContent.includes('Subscribe'));
+    if (!subscribeBtn) return;
 
     // Extract event data
-    const title = $('h4').text().trim() || 'Event';
-    const dateText = $('small').text().trim();
-    const description = $('.pb-6.break-words').text().trim() || '';
+    const textFrom = (selector) => Array.from(document.querySelectorAll(selector), (element) => element.textContent ?? '').join('').trim();
+    const title = textFrom('h4') || 'Event';
+    const dateText = textFrom('small');
+    const description = textFrom('.pb-6.break-words');
     const location = 'FabLab (Dirt Lab)';
 
     // Parse date
@@ -318,6 +326,7 @@ function addCalendarButtonForDetailPage() {
     const durationText = durationMatch ? durationMatch[0] : 'for about 2 hours';
 
     const dateInfo = parseDateAndDuration(dateStr, durationText);
+    if (!dateInfo) return;
 
     // Format for Google Calendar
     const formatDate = (date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -331,19 +340,33 @@ function addCalendarButtonForDetailPage() {
       location: location
     }).toString();
 
-    // Insert calendar emoji link right before Subscribe button
-    subscribeBtn.before(`<a id="calendar-link-42events" class="btn" href="https://calendar.google.com/calendar/render?${queryParams}" target="_blank" style="font-size: 2.5em;" title="Add to Google Calendar">📅</a>`);
+    // Build the link with DOM APIs so page text is never parsed as HTML.
+    const calendarLink = document.createElement('a');
+    calendarLink.id = 'calendar-link-42events';
+    calendarLink.className = 'btn';
+    calendarLink.href = `https://calendar.google.com/calendar/render?${queryParams}`;
+    calendarLink.target = '_blank';
+    calendarLink.rel = 'noopener noreferrer';
+    calendarLink.style.fontSize = '2.5em';
+    calendarLink.title = 'Add to Google Calendar';
+    calendarLink.textContent = '📅';
+    subscribeBtn.before(calendarLink);
 
     console.log('Calendar button added!');
   };
 
   // Try adding button with retries
-  $(document).ready(() => {
+  const addButtonAfterPageLoad = () => {
     addButton();
     setTimeout(addButton, 500);
     setTimeout(addButton, 1000);
     setTimeout(addButton, 2000);
-  });
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', addButtonAfterPageLoad, { once: true });
+  } else {
+    addButtonAfterPageLoad();
+  }
 }
 
 /** Return a short label for events that happen today or tomorrow. */
@@ -368,12 +391,25 @@ waitForElement('.clear-both', () => {
     const beginAt = new Date(ftEvent.beginAt + 'Z');
 
     const dateColumn = el.querySelector("div.w-20.pt-2.pb-4.flex-shrink-0");
-    const dayLabel = dateColumn && Array.from(dateColumn.children)
-      .find((child) => /^\d{1,2}$/.test(child.textContent.trim()));
-    const relativeDayLabel = relativeEventDayLabel(beginAt);
-    if (dayLabel && relativeDayLabel) {
-      dayLabel.title = String(beginAt.getDate());
-      dayLabel.textContent = relativeDayLabel;
+    if (dateColumn) {
+      const dayLabel = Array.from(dateColumn.children)
+        .find((child) => /^\d{1,2}$/.test(child.textContent.trim()));
+      const relativeDayLabel = relativeEventDayLabel(beginAt);
+      if (dayLabel && relativeDayLabel) {
+        dayLabel.title = String(beginAt.getDate());
+        dayLabel.textContent = relativeDayLabel;
+      }
+
+      // Display the event time in the browser's local timezone.
+      const localTime = beginAt.toLocaleTimeString(undefined, {
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        hour: "2-digit",
+        minute: "2-digit"
+      });
+      const timeLabel = document.createElement('div');
+      timeLabel.className = 'font-bold';
+      timeLabel.textContent = localTime;
+      dateColumn.append(timeLabel);
     }
 
     // Emphasize the registration badge in the event list.
@@ -383,27 +419,23 @@ waitForElement('.clear-both', () => {
       statusBadge.style.fontWeight = '700';
     }
 
-    // Attach click handler to open dialog and add calendar button
-    $('button.text-white[aria-haspopup="dialog"]').off().on('click', (event) => {
-      const thisEvent = $(event.target).parent().parent()[0][reactKey]
-        .child.dependencies.firstContext.memoizedValue.event;
+  });
+
+  // Attach click handlers after processing the event cards.
+  document.querySelectorAll('button.text-white[aria-haspopup="dialog"]').forEach((button) => {
+    button.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : button;
+      const eventData = target.parentElement?.parentElement?.[reactKey]
+        ?.child?.dependencies?.firstContext?.memoizedValue?.event;
+      if (!eventData) return;
 
       const dialogInterval = setInterval(() => {
         if (document.querySelector('div[role="dialog"]')) {
           clearInterval(dialogInterval);
-          addCalendarButton(thisEvent);
+          addCalendarButton(eventData);
         }
       }, 100);
     });
-
-    // Display local time in the event element
-    const localTime = beginAt.toLocaleTimeString(undefined, {
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      hour: "2-digit",
-      minute: "2-digit"
-    });
-
-    dateColumn.innerHTML += `<div class="font-bold">${localTime}</div>`;
   });
 });
 

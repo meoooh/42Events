@@ -8,7 +8,7 @@ Enhance your experience on the [42 Intra Profile](https://profile-v3.intra.42.fr
 ## Installation
 
 - **Chrome:** [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/eaepeooggcmbngkdgoepncledkckjokl)
-- **Firefox:** [Install from Firefox Add-ons](https://addons.mozilla.org/addon/42-events/)
+- **Firefox 142 or newer:** [Install from Firefox Add-ons](https://addons.mozilla.org/addon/42-events/)
 
 ### Manual installation for development
 
@@ -53,6 +53,10 @@ See the [42 Events privacy policy](PRIVACY.md) for local processing and the even
 ## Chrome Web Store package
 
 Run `python3 scripts/package_chrome.py` to create the upload ZIP in `dist/`. The package contains the bundled extension files and omits Firefox-only manifest settings. The source manifest retains Firefox support.
+
+## Tests
+
+Run `npm test` to execute the browser behavior tests and packaging tests. The browser behavior suite uses jsdom; the packaging suite uses Python's standard library.
 
 ## TODO
 
