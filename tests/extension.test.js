@@ -97,14 +97,17 @@ test('parses API event times and serializes Google Calendar dates as UTC', (t) =
   assert.equal(window.convertDate('not a date'), '');
 });
 
-test('labels only local today and tomorrow, including month and year rollover', (t) => {
+test('labels only local today and tomorrow and counts later dates across month and year rollover', (t) => {
   const dom = createExtensionPage();
   closeExtensionPage(t, dom);
   const label = dom.window.relativeEventDayLabel;
+  const tooltip = dom.window.relativeEventDayTooltip;
 
   assert.equal(label(new dom.window.Date(2026, 11, 31, 23), new dom.window.Date(2026, 11, 31, 1)), 'Today');
   assert.equal(label(new dom.window.Date(2027, 0, 1, 0), new dom.window.Date(2026, 11, 31, 23)), 'D-1');
   assert.equal(label(new dom.window.Date(2027, 0, 2), new dom.window.Date(2026, 11, 31)), null);
+  assert.equal(tooltip(new dom.window.Date(2027, 0, 2), new dom.window.Date(2026, 11, 31, 23)), 'D-2');
+  assert.equal(tooltip(new dom.window.Date(2026, 11, 30), new dom.window.Date(2026, 11, 31)), null);
 });
 
 test('parses legacy event page times in Berlin winter and summer time', (t) => {
@@ -233,6 +236,34 @@ test('enhances agenda cards and event dialogs with local times, registration sta
   dialog.setAttribute('data-state', 'closed');
   await wait(0);
   assert.equal(dom.window.location.href, 'https://profile-v3.intra.42.fr/');
+});
+
+test('keeps dates after tomorrow numeric and puts their D-n countdown in the title', async (t) => {
+  const dom = createExtensionPage({
+    html: `<!doctype html><html><body>
+      <div class="App"></div>
+      <div class="clear-both">
+        <div class="w-20 pt-2 pb-4 flex-shrink-0"><span class="day">19</span></div>
+      </div>
+    </body></html>`
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const app = document.querySelector('.App');
+  app.__reactEventContext = {};
+  const reactKey = Object.keys(app)[0];
+  document.querySelector('.clear-both')[reactKey] = eventProps({
+    id: 'later-event',
+    kind: 'event',
+    name: 'Later event',
+    beginAt: '2026-12-19T13:00:00'
+  });
+
+  await wait();
+
+  const dayLabel = document.querySelector('.day');
+  assert.equal(dayLabel.textContent, '19');
+  assert.equal(dayLabel.title, 'D-3');
 });
 
 test('formats dialog ranges that cross the local midnight and leaves invalid dates untouched', (t) => {

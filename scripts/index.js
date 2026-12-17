@@ -369,15 +369,23 @@ function addCalendarButtonForDetailPage() {
   }
 }
 
+/** Return the number of local calendar days until an event. */
+function daysUntilLocalEventDate(eventDate, currentDate = new Date()) {
+  const localDayIndex = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+  return localDayIndex(eventDate) - localDayIndex(currentDate);
+}
+
 /** Return a short label for events that happen today or tomorrow. */
 function relativeEventDayLabel(eventDate, currentDate = new Date()) {
-  const isSameLocalDay = (left, right) => left.getFullYear() === right.getFullYear() &&
-    left.getMonth() === right.getMonth() && left.getDate() === right.getDate();
+  const daysUntil = daysUntilLocalEventDate(eventDate, currentDate);
+  if (daysUntil === 0) return 'Today';
+  return daysUntil === 1 ? 'D-1' : null;
+}
 
-  if (isSameLocalDay(eventDate, currentDate)) return 'Today';
-
-  const tomorrow = new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate() + 1);
-  return isSameLocalDay(eventDate, tomorrow) ? 'D-1' : null;
+/** Return a countdown tooltip for future events after tomorrow. */
+function relativeEventDayTooltip(eventDate, currentDate = new Date()) {
+  const daysUntil = daysUntilLocalEventDate(eventDate, currentDate);
+  return daysUntil > 1 ? `D-${daysUntil}` : null;
 }
 
 // Main logic for event list pages
@@ -395,9 +403,14 @@ waitForElement('.clear-both', () => {
       const dayLabel = Array.from(dateColumn.children)
         .find((child) => /^\d{1,2}$/.test(child.textContent.trim()));
       const relativeDayLabel = relativeEventDayLabel(beginAt);
-      if (dayLabel && relativeDayLabel) {
-        dayLabel.title = String(beginAt.getDate());
-        dayLabel.textContent = relativeDayLabel;
+      if (dayLabel) {
+        if (relativeDayLabel) {
+          dayLabel.title = String(beginAt.getDate());
+          dayLabel.textContent = relativeDayLabel;
+        } else {
+          const countdownTooltip = relativeEventDayTooltip(beginAt);
+          if (countdownTooltip) dayLabel.title = countdownTooltip;
+        }
       }
 
       // Display the event time in the browser's local timezone.
