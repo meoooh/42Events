@@ -238,6 +238,44 @@ test('enhances agenda cards and event dialogs with local times, registration sta
   assert.equal(dom.window.location.href, 'https://profile-v3.intra.42.fr/');
 });
 
+for (const [locale, alternateCycle] of [['en-GB', 'h12'], ['en-US', 'h23']]) {
+  test(`shows the opposite clock format on agenda and dialog times in ${locale}`, async (t) => {
+    const dom = createExtensionPage({
+      html: `<!doctype html><div class="App"></div>
+        <div class="clear-both">
+          <div class="w-20 pt-2 pb-4 flex-shrink-0"><span class="day">19</span></div>
+        </div>`
+    });
+    closeExtensionPage(t, dom);
+    const { window } = dom;
+    const { document } = window;
+    // Simulate the browser's default locale without changing the test process.
+    window.Intl.DateTimeFormat = class extends window.Intl.DateTimeFormat {
+      constructor(locales = locale, options) { super(locales, options); }
+    };
+    const event = { beginAt: '2026-12-19T16:30:00+01:00', endAt: '2026-12-19T17:30:00Z' };
+    document.querySelector('.App').__reactEventContext = {};
+    document.querySelector('.clear-both').__reactEventContext = eventProps(event);
+    await waitFor(() => document.querySelector('.font-bold'));
+
+    const options = { hour: '2-digit', minute: '2-digit' };
+    const visible = new Intl.DateTimeFormat(locale, options);
+    const alternate = new Intl.DateTimeFormat(locale, { ...options, hourCycle: alternateCycle });
+    const start = new Date(event.beginAt);
+    const end = new Date(event.endAt);
+    const label = document.querySelector('.font-bold');
+    assert.equal(label.textContent, visible.format(start));
+    assert.equal(label.title, alternate.format(start));
+    assert.equal(document.querySelector('.day').title, 'D-3');
+
+    const { dateLine } = addDialog(document);
+    window.updateDialogTime(event);
+    const range = dateLine.querySelector('strong');
+    assert.equal(range.textContent, `${visible.format(start)}–${visible.format(end)}`);
+    assert.equal(range.title, `${alternate.format(start)}–${alternate.format(end)}`);
+  });
+}
+
 test('keeps dates after tomorrow numeric and puts their D-n countdown in the title', async (t) => {
   const dom = createExtensionPage({
     html: `<!doctype html><html><body>
@@ -279,10 +317,17 @@ test('formats dialog ranges that cross the local midnight and leaves invalid dat
   const timeFormatter = new Intl.DateTimeFormat(undefined, {
     hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Berlin'
   });
-  const expectedRange = `${dateFormatter.format(new Date('2026-12-17T22:30:00Z'))} · ${timeFormatter.format(new Date('2026-12-17T22:30:00Z'))}–${dateFormatter.format(new Date('2026-12-17T23:30:00Z'))} ${timeFormatter.format(new Date('2026-12-17T23:30:00Z'))}`;
-  assert.equal(document.querySelector('div[role="dialog"] p').textContent, expectedRange);
-
+  // Use 12 at midnight even in locales whose default 12-hour clock starts at 0.
+  const alternate = new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit', minute: '2-digit', hourCycle: timeFormatter.resolvedOptions().hour12 ? 'h23' : 'h12'
+  });
+  const start = new Date('2026-12-17T22:30:00Z');
+  const end = new Date('2026-12-17T23:30:00Z');
+  const expectedRange = `${dateFormatter.format(start)} · ${timeFormatter.format(start)}–${dateFormatter.format(end)} ${timeFormatter.format(end)}`;
   const dateLine = document.querySelector('div[role="dialog"] p');
+  assert.equal(dateLine.textContent, expectedRange);
+  assert.equal(dateLine.querySelector('strong').title,
+    `${alternate.format(start)}–${dateFormatter.format(end)} ${alternate.format(end)}`);
   updateDialogTime({ beginAt: 'invalid', endAt: 'invalid' });
   assert.equal(dateLine.textContent, expectedRange);
 });

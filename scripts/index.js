@@ -96,6 +96,17 @@ function parseEventDate(value) {
   return new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : value + 'Z');
 }
 
+/** Keep the browser's clock format visible and use the other one on hover. */
+function eventTimeFormatters() {
+  const options = { hour: '2-digit', minute: '2-digit' };
+  const time = new Intl.DateTimeFormat(undefined, options);
+  const { hour12, timeZone } = time.resolvedOptions();
+  const alternate = new Intl.DateTimeFormat(undefined, {
+    ...options, timeZone, hourCycle: hour12 ? 'h23' : 'h12'
+  });
+  return { time, alternate };
+}
+
 /** Emphasize the start/end times in the existing dialog date line. */
 function updateDialogTime(eventObj) {
   const dialog = document.querySelector('div[role="dialog"]');
@@ -105,17 +116,18 @@ function updateDialogTime(eventObj) {
   if (!dateLine || !Number.isFinite(start.getTime()) ||
       !Number.isFinite(end.getTime()) || end < start) return;
 
-  // Leave hour12/hourCycle unset so the browser's user preferences apply.
-  const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+  const { time, alternate } = eventTimeFormatters();
   const date = new Intl.DateTimeFormat(undefined, {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
   });
   const sameDay = start.getFullYear() === end.getFullYear() &&
     start.getMonth() === end.getMonth() && start.getDate() === end.getDate();
+  const endDate = sameDay ? '' : `${date.format(end)} `;
+  const formatRange = (formatter) => `${formatter.format(start)}–${endDate}${formatter.format(end)}`;
   const range = document.createElement('strong');
   range.style.cssText = 'font-weight:700;font-size:16px;font-variant-numeric:tabular-nums';
-  range.textContent = sameDay ? `${time.format(start)}–${time.format(end)}` :
-    `${time.format(start)}–${date.format(end)} ${time.format(end)}`;
+  range.textContent = formatRange(time);
+  range.title = formatRange(alternate);
   dateLine.replaceChildren(document.createTextNode(`${date.format(start)} · `), range);
 }
 
@@ -392,14 +404,15 @@ function relativeEventDayTooltip(eventDate, currentDate = new Date()) {
 waitForElement('.clear-both', () => {
   const appElement = document.getElementsByClassName("App")[0];
   const reactKey = Object.keys(appElement)[0];
+  const { time, alternate } = eventTimeFormatters();
 
   Array.from(document.getElementsByClassName("clear-both")).forEach((el) => {
     const elWithKey = el[reactKey];
     const ftEvent = elWithKey.child.dependencies.firstContext.memoizedValue.event;
-    const beginAt = new Date(ftEvent.beginAt + 'Z');
+    const beginAt = parseEventDate(ftEvent.beginAt);
 
     const dateColumn = el.querySelector("div.w-20.pt-2.pb-4.flex-shrink-0");
-    if (dateColumn) {
+    if (dateColumn && Number.isFinite(beginAt.getTime())) {
       const dayLabel = Array.from(dateColumn.children)
         .find((child) => /^\d{1,2}$/.test(child.textContent.trim()));
       const relativeDayLabel = relativeEventDayLabel(beginAt);
@@ -413,15 +426,10 @@ waitForElement('.clear-both', () => {
         }
       }
 
-      // Display the event time in the browser's local timezone.
-      const localTime = beginAt.toLocaleTimeString(undefined, {
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        hour: "2-digit",
-        minute: "2-digit"
-      });
       const timeLabel = document.createElement('div');
       timeLabel.className = 'font-bold';
-      timeLabel.textContent = localTime;
+      timeLabel.textContent = time.format(beginAt);
+      timeLabel.title = alternate.format(beginAt);
       dateColumn.append(timeLabel);
     }
 
