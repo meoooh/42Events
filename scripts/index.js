@@ -444,9 +444,8 @@ waitForElement('.clear-both', () => {
 
   // Attach click handlers after processing the event cards.
   document.querySelectorAll('button.text-white[aria-haspopup="dialog"]').forEach((button) => {
-    button.addEventListener('click', (event) => {
-      const target = event.target instanceof Element ? event.target : button;
-      const eventData = target.parentElement?.parentElement?.[reactKey]
+    button.addEventListener('click', () => {
+      const eventData = button.parentElement?.parentElement?.[reactKey]
         ?.child?.dependencies?.firstContext?.memoizedValue?.event;
       if (!eventData) return;
 

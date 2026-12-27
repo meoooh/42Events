@@ -410,3 +410,35 @@ test('toolbar popup provides the supported profile, support, and privacy links',
   assert.ok([...document.querySelectorAll('a')].some((link) => link.href.endsWith('/PRIVACY.md')));
   assert.match(document.body.textContent, /does not save calendar entries automatically/i);
 });
+
+test('nested clicks on agenda buttons use the same event data as a direct button click', async (t) => {
+  const dom = createExtensionPage({
+    html: `<!doctype html><div class="App"></div>
+      <div class="clear-both">
+        <div class="w-20 pt-2 pb-4 flex-shrink-0"><span>17</span></div>
+        <div class="open-container"><div>
+          <button class="text-white" aria-haspopup="dialog"><span>See More</span></button>
+        </div></div>
+      </div>`
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const event = {
+    id: '42', kind: 'event', name: 'Workshop',
+    beginAt: '2026-12-17T13:00:00', endAt: '2026-12-17T14:30:00',
+    description: 'Bring notes.', location: 'Room 4C'
+  };
+  document.querySelector('.App').__reactEventContext = {};
+  document.querySelector('.clear-both').__reactEventContext = eventProps(event);
+  document.querySelector('.open-container').__reactEventContext = eventProps(event);
+  await waitFor(() => document.querySelector('.font-bold'));
+
+  document.querySelector('button span').click();
+  const { heading, footer } = addDialog(document);
+  await waitFor(() => footer.querySelector('a[aria-label="Add to Google Calendar"]'));
+  assert.equal(heading.querySelector('.event-permalink-42events').href,
+    'https://profile.intra.42.fr/events/42');
+  const calendar = new URL(footer.querySelector('a[aria-label="Add to Google Calendar"]').href);
+  assert.equal(calendar.searchParams.get('dates'), '20261217T130000Z/20261217T143000Z');
+  assert.equal(calendar.searchParams.get('text'), 'Workshop');
+});
