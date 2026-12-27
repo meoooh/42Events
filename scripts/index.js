@@ -245,10 +245,11 @@ function addCalendarButton(eventObj) {
 /**
  * Parses date and duration text to create start and end dates
  * @param {string} dateText - Text like "August 20, 2025 at 17:00"
- * @param {string} durationText - Text like "for about 2 hours"
+ * @param {string} durationText - Text like "for about 2 hours" or "for 30 minutes"
+ * @param {number} defaultDurationMinutes - Fallback if no duration is present
  * @returns {object} - Object with startDate and endDate
  */
-function parseDateAndDuration(dateText, durationText) {
+function parseDateAndDuration(dateText, durationText, defaultDurationMinutes = 60) {
   // Parse the date text
   const dateMatch = dateText.match(/(\w+ \d+, \d+) at (\d+):(\d+)/);
   if (!dateMatch) return null;
@@ -292,14 +293,13 @@ function parseDateAndDuration(dateText, durationText) {
   }
   const startDate = new Date(startTimestamp);
 
-  // Parse duration text
-  const durationMatch = durationText.match(/for\s+about\s+(\d+)\s+hours?/);
-  let durationHours = 1; // default 1 hour
-  if (durationMatch) {
-    durationHours = parseInt(durationMatch[1], 10);
-  }
+  // The legacy page may show minutes, hours, or a combination of both.
+  const durationMatch = durationText.match(/\bfor\s+(?:about\s+)?(?:(\d+)\s+hours?(?:\s+(?:and\s+)?(\d+)\s+minutes?)?|(\d+)\s+minutes?)\b/i);
+  const durationMinutes = durationMatch
+    ? Number(durationMatch[1] || 0) * 60 + Number(durationMatch[2] || durationMatch[3] || 0)
+    : defaultDurationMinutes;
 
-  const endDate = new Date(startDate.getTime() + durationHours * 60 * 60 * 1000);
+  const endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
 
   return { startDate, endDate };
 }
@@ -334,10 +334,7 @@ function addCalendarButtonForDetailPage() {
     // Parse date
     const dateMatch = dateText.match(/(\w+ \d+, \d+ at \d+:\d+)/);
     const dateStr = dateMatch ? dateMatch[1] : '';
-    const durationMatch = dateText.match(/for about (\d+) hours?/);
-    const durationText = durationMatch ? durationMatch[0] : 'for about 2 hours';
-
-    const dateInfo = parseDateAndDuration(dateStr, durationText);
+    const dateInfo = parseDateAndDuration(dateStr, dateText, 120);
     if (!dateInfo) return;
 
     // Format for Google Calendar

@@ -351,6 +351,44 @@ test('copy permalink reports when the browser denies clipboard access', async (t
   assert.equal(copyButton.getAttribute('aria-label'), 'Could not copy permalink. Please try again.');
 });
 
+test('preserves explicit minute durations instead of assuming hours', (t) => {
+  const dom = createExtensionPage();
+  closeExtensionPage(t, dom);
+  const parse = dom.window.parseDateAndDuration;
+  for (const [duration, minutes] of [
+    ['for about 30 minutes', 30],
+    ['for 45 minutes', 45],
+    ['for about 90 minutes', 90],
+    ['for 1 hour and 30 minutes', 90]
+  ]) {
+    const dates = parse('December 17, 2026 at 17:00', duration);
+    assert.equal((dates.endDate - dates.startDate) / 60000, minutes, duration);
+  }
+});
+
+test('detail calendar actions use the displayed duration in minutes or hours and minutes', async (t) => {
+  for (const [path, duration, dates] of [
+    ['/events/123', 'for about 30 minutes', '20261217T160000Z/20261217T163000Z'],
+    ['/exams/33051', 'for 1 hour and 30 minutes', '20261217T160000Z/20261217T173000Z'],
+    ['/events/456', 'duration unavailable', '20261217T160000Z/20261217T180000Z']
+  ]) {
+    const dom = createExtensionPage({
+      url: `https://profile-v3.intra.42.fr${path}`,
+      html: `<!doctype html><html><body>
+        <h4>Workshop</h4>
+        <small>December 17, 2026 at 17:00 ${duration}</small>
+        <a href="/events_users">Subscribe</a>
+      </body></html>`
+    });
+    closeExtensionPage(t, dom);
+    const { document, addCalendarButtonForDetailPage } = dom.window;
+    addCalendarButtonForDetailPage();
+    await waitFor(() => document.getElementById('calendar-link-42events'));
+    const link = document.getElementById('calendar-link-42events');
+    assert.equal(new URL(link.href).searchParams.get('dates'), dates, duration);
+  }
+});
+
 test('adds one correctly converted Google Calendar link to both event and exam detail pages', async (t) => {
   for (const { path, title } of [
     { path: '/events/123', title: 'Workshop' },
