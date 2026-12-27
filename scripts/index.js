@@ -329,7 +329,8 @@ function addCalendarButtonForDetailPage() {
     const title = textFrom('h4') || 'Event';
     const dateText = textFrom('small');
     const description = textFrom('.pb-6.break-words');
-    const location = 'FabLab (Dirt Lab)';
+    // Legacy detail pages do not expose an event location through our parser.
+    // Leave it unset rather than sending an unrelated room to Calendar.
 
     // Parse date
     const dateMatch = dateText.match(/(\w+ \d+, \d+ at \d+:\d+)/);
@@ -348,8 +349,7 @@ function addCalendarButtonForDetailPage() {
       action: 'TEMPLATE',
       text: title,
       dates: `${formatDate(dateInfo.startDate)}/${formatDate(dateInfo.endDate)}`,
-      details: description,
-      location: location
+      details: description
     }).toString();
 
     // Build the link with DOM APIs so page text is never parsed as HTML.
