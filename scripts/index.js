@@ -296,6 +296,15 @@ function setAlternateLabel(label, primary, alternate) {
 
 // Only replace a known date field. During a partial render the next sibling
 // may be the original controls, a notice, or the description.
+function isDialogDateLine(slot) {
+  if (!slot || slot.childElementCount || slot.matches('.justify-end, [role], [contenteditable], [tabindex]')) return false;
+  if (slot.matches('time, :is(p, div, span):is([data-event-date], .range)')) return true;
+  // Intra renders a localized date as plain text in the colored header.
+  // Keep the paragraph (and its alignment) without relying on English month names.
+  return slot.matches('p.text-center.text-white.text-xs') &&
+    /\p{Nd}{4}/u.test(slot.textContent) && /\p{Nd}{1,2}[:.：]\p{Nd}{2}/u.test(slot.textContent);
+}
+
 const dialogTimes = new WeakMap();
 function clearDialogTime(dialog) {
   const previous = dialogTimes.get(dialog);
@@ -322,19 +331,21 @@ function updateDialogTime(eventObj, dialog = document.querySelector(dialogSelect
 
   const stamp = [start.getTime(), end.getTime(), start.getTimezoneOffset(), end.getTimezoneOffset()].join('/');
   const previous = dialogTimes.get(dialog);
-  if (previous?.stamp === stamp && previous.slot === heading.nextElementSibling && previous.intact()) return;
+  // React can insert the actual date after our temporary line.
+  if (previous?.stamp === stamp && previous.slot === heading.nextElementSibling && previous.intact() &&
+      !(previous.owned && isDialogDateLine(previous.slot.nextElementSibling))) return;
   clearDialogTime(dialog);
 
   let slot = heading.nextElementSibling;
-  const owned = !slot?.matches('time, :is(p, div, span):is([data-event-date], .range)') ||
-    slot.childElementCount > 0 || slot.matches('.justify-end, [role], [contenteditable], [tabindex]');
+  const owned = !isDialogDateLine(slot);
   let line = slot;
   if (owned) {
     // Isolate our paragraph from the page's adjacent paragraph selectors.
     slot = document.createElement('div');
     slot.className = 'event-time-42events';
     line = document.createElement('p');
-    line.style.margin = '0';
+    line.style.cssText = 'margin:0;text-align:center';
+    if (heading.classList.contains('text-white')) line.className = 'text-white text-xs';
     slot.append(line);
     heading.after(slot);
   }

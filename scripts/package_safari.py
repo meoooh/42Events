@@ -31,7 +31,8 @@ def package(macos=False, output_dir=ROOT / "dist", include_build=False):
         for path in extension_files(project["files"], target):
             archive.write(path, path.name)
         if macos:
-            # Xcode puts both desktop scripts at the root of the Safari bundle.
+            # Match the Mac Release build phase, which also names the Debug variant.
+            archive.write(SAFARI / "Extension/manifest.json", "manifest.json")
             popup = (ROOT / "index.html").read_bytes()
             archive.writestr(manifest["action"]["default_popup"],
                              popup.replace(b"scripts/popup-version.js", b"popup-version.js"))

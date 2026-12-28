@@ -1768,6 +1768,60 @@ test('overlapping same-title requests wait for independent evidence of the selec
   assert.equal(assertDesktopExam(selected.footer).google.get('location'), 'Room 2');
 });
 
+test('Intra reuses the centered white date line for the full exam range and restores it on close', async t => {
+  const dom = createExtensionPage({ source: extensionSource, vendor: 'Apple Computer, Inc.' });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  examCard(document, exam(1, {
+    beginAt: '2027-01-07T13:00:31Z', endAt: '2027-01-07T16:00:31Z'
+  })).querySelector('[aria-haspopup]').click();
+  const { dialog, heading, dateLine } = addDialog(document, { title: 'Student Exam' });
+  heading.className = 'text-center uppercase text-white text-xl';
+  dateLine.removeAttribute('data-event-date');
+  dateLine.className = 'text-center text-white text-xs';
+  const original = 'Thursday, 7 January 2027 at 14:00';
+  dateLine.textContent = original;
+  const originalNode = dateLine.firstChild;
+  await waitFor(() => dialog.querySelector('strong button'));
+  assert.equal(heading.nextElementSibling, dateLine);
+  assert.equal(dateLine.className, 'text-center text-white text-xs');
+  assert.equal(dialog.querySelector('.event-time-42events'), null);
+  assert.ok(!dialog.textContent.includes(original));
+  const toggle = dateLine.querySelector('strong button');
+  const primary = toggle.textContent;
+  toggle.click();
+  await wait(0);
+  assert.notEqual(toggle.textContent, primary);
+  assert.equal(dateLine.querySelector('strong button'), toggle);
+  dialog.dataset.state = 'closed';
+  await waitFor(() => !dateLine.querySelector('button'));
+  assert.equal(dateLine.firstChild, originalNode);
+  assert.equal(dateLine.textContent, original);
+});
+
+test('a late Intra date replaces the temporary centered line without overwriting a notice', async t => {
+  const dom = createExtensionPage({ source: extensionSource, touch: true });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  examCard(document, exam(1)).querySelector('[aria-haspopup]').click();
+  const { dialog, heading, dateLine: notice } = addDialog(document, { title: 'Student Exam' });
+  heading.className = 'text-center text-white';
+  notice.removeAttribute('data-event-date');
+  notice.className = 'text-center text-white text-xs';
+  notice.textContent = 'Bring a photo ID';
+  await waitFor(() => dialog.querySelector('.event-time-42events'));
+  const temporary = heading.nextElementSibling;
+  assert.equal(temporary.querySelector('p').style.textAlign, 'center');
+  assert.ok(temporary.querySelector('p').classList.contains('text-white'));
+  const dateLine = notice.cloneNode(false);
+  dateLine.textContent = 'Donnerstag, 17. Dezember 2026 um 14:00';
+  temporary.after(dateLine);
+  await waitFor(() => dateLine.querySelector('strong button'));
+  assert.ok(!temporary.isConnected);
+  assert.equal(dialog.querySelectorAll('strong button').length, 1);
+  assert.equal(notice.textContent, 'Bring a photo ID');
+});
+
 test('missing date field preserves notices, Close and Subscribe through dialog updates', async t => {
   const dom = createExtensionPage({ source: extensionSource });
   closeExtensionPage(t, dom);

@@ -54,7 +54,7 @@ class SafariTests(unittest.TestCase):
             manifest = json.loads(package.read("manifest.json"))
             self.assertEqual(manifest["name"], "42 Events")
             self.assertEqual(manifest["action"]["default_title"], manifest["name"])
-            for target in self.project["targets"]:
+            for target in self.project["targets"][:2]:
                 self.assertEqual(target["build-settings"]["INFOPLIST_KEY_CFBundleDisplayName"], manifest["name"])
             script, = manifest["content_scripts"]
             self.assertEqual(script["world"], "MAIN")
@@ -71,6 +71,40 @@ class SafariTests(unittest.TestCase):
             self.assertEqual(manifest["version"], self.project["build-settings"]["MARKETING_VERSION"])
             self.assertIn(b'href="demo.html"', package.read(manifest["action"]["default_popup"]))
             self.assertIn(b'src="index.js"', package.read("demo.html"))
+
+    def test_mac_debug_app_and_extension_have_separate_identities(self):
+        project = self.project["build-settings"]
+        mac, extension = self.project["targets"][2:]
+        self.assertEqual(mac["build-settings"]["PRODUCT_NAME"], "$(MAC_APP_NAME)")
+        for config, name, bundle in (("Debug", "42 Events Debug", "dev.meoooh.intraevents.debug"),
+                                     ("Release", "42 Events", "dev.meoooh.intraevents")):
+            with self.subTest(config=config):
+                self.assertEqual(project[f"MAC_APP_NAME[config={config}]"], name)
+                self.assertEqual(project[f"MAC_APP_BUNDLE_ID[config={config}]"], bundle)
+                for target, suffix in ((mac, ""), (extension, ".Extension")):
+                    settings = target["build-settings"]
+                    self.assertEqual(settings["INFOPLIST_KEY_CFBundleDisplayName"], "$(MAC_APP_NAME)")
+                    self.assertEqual(settings["PRODUCT_BUNDLE_IDENTIFIER"], "$(MAC_APP_BUNDLE_ID)" + suffix)
+
+                phase, = (p for p in extension["build-phases"]
+                          if isinstance(p, dict) and any(f.endswith("/manifest.json") for f in p.get("output-paths", [])))
+                manifest = self.output_dir / "manifest.json"
+                popup = self.output_dir / "popup.html"
+                subprocess.run(["/bin/sh", "-ec", "\n".join(phase["script"])], check=True, env={
+                    "INFOPLIST_KEY_CFBundleDisplayName": name,
+                    "SCRIPT_INPUT_FILE_0": str(ROOT / "index.html"),
+                    "SCRIPT_INPUT_FILE_1": str(SAFARI / "Extension/manifest.json"),
+                    "SCRIPT_OUTPUT_FILE_0": str(popup),
+                    "SCRIPT_OUTPUT_FILE_1": str(manifest)
+                })
+                data = json.loads(manifest.read_text())
+                self.assertEqual(data["name"], name)
+                self.assertEqual(data["action"]["default_title"], name)
+                self.assertIn(f"<h1>{name}</h1>", popup.read_text())
+                if config == "Release":
+                    with zipfile.ZipFile(self.build_package("--macos")) as package:
+                        self.assertEqual(package.read("manifest.json"), manifest.read_bytes())
+                        self.assertEqual(package.read("popup.html"), popup.read_bytes())
 
     def test_extension_resources_match_xcode_and_demo_runs_in_both_bundles(self):
         def resources(files, target):
@@ -97,7 +131,9 @@ class SafariTests(unittest.TestCase):
         self.assertEqual(mac_package.parent, self.output_dir)
         for mobile, desktop in ((app, mac), (extension, mac_extension)):
             settings = desktop["build-settings"]
-            self.assertEqual(settings["PRODUCT_BUNDLE_IDENTIFIER"], mobile["build-settings"]["PRODUCT_BUNDLE_IDENTIFIER"])
+            release_id = self.project["build-settings"]["MAC_APP_BUNDLE_ID[config=Release]"]
+            self.assertEqual(settings["PRODUCT_BUNDLE_IDENTIFIER"].replace("$(MAC_APP_BUNDLE_ID)", release_id),
+                             mobile["build-settings"]["PRODUCT_BUNDLE_IDENTIFIER"])
             self.assertEqual(settings["ENABLE_APP_SANDBOX"], "YES")
             self.assertEqual(settings["ENABLE_HARDENED_RUNTIME"], "YES")
             self.assertEqual(settings["SDKROOT"], "macosx")

@@ -72,8 +72,7 @@
         {
           "path": "manifest.json",
           "target-membership": [
-            "IntraEvents Extension/resources",
-            "42 Events Extension/resources"
+            "IntraEvents Extension/resources"
           ]
         }
       ]
@@ -367,7 +366,7 @@
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_HARDENED_RUNTIME": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
-        "INFOPLIST_KEY_CFBundleDisplayName": "42 Events",
+        "INFOPLIST_KEY_CFBundleDisplayName": "$(MAC_APP_NAME)",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "© 2026 Hangi Kim",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
@@ -377,8 +376,8 @@
           "-framework",
           "SafariServices"
         ],
-        "PRODUCT_NAME": "$(TARGET_NAME)",
-        "PRODUCT_BUNDLE_IDENTIFIER": "dev.meoooh.intraevents",
+        "PRODUCT_NAME": "$(MAC_APP_NAME)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(MAC_APP_BUNDLE_ID)",
         "SWIFT_VERSION": "5.0",
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
@@ -400,17 +399,21 @@
         "resources",
         {
           "kind": "script",
-          "name": "Bundle desktop toolbar popup",
+          "name": "Bundle desktop toolbar popup and manifest",
           "input-paths": [
-            "$(SRCROOT)/../index.html"
+            "$(SRCROOT)/../index.html",
+            "$(SRCROOT)/Extension/manifest.json"
           ],
           "output-paths": [
-            "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/popup.html"
+            "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/popup.html",
+            "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/manifest.json"
           ],
           "shell": "/bin/sh",
           "script": [
             "set -eu",
-            "sed 's|scripts/popup-version.js|popup-version.js|g' \"$SCRIPT_INPUT_FILE_0\" > \"$SCRIPT_OUTPUT_FILE_0\""
+            "name=\"$INFOPLIST_KEY_CFBundleDisplayName\"",
+            "sed -e 's|scripts/popup-version.js|popup-version.js|g' -e \"s|>42 Events<|>$name<|g\" \"$SCRIPT_INPUT_FILE_0\" > \"$SCRIPT_OUTPUT_FILE_0\"",
+            "sed \"s|\\\"42 Events\\\"|\\\"$name\\\"|g\" \"$SCRIPT_INPUT_FILE_1\" > \"$SCRIPT_OUTPUT_FILE_1\""
           ]
         },
         {
@@ -441,7 +444,7 @@
         "ENABLE_APP_SANDBOX": "YES",
         "ENABLE_HARDENED_RUNTIME": "YES",
         "GENERATE_INFOPLIST_FILE": "YES",
-        "INFOPLIST_KEY_CFBundleDisplayName": "42 Events",
+        "INFOPLIST_KEY_CFBundleDisplayName": "$(MAC_APP_NAME)",
         "INFOPLIST_KEY_NSHumanReadableCopyright": "© 2026 Hangi Kim",
         "LD_RUNPATH_SEARCH_PATHS": [
           "$(inherited)",
@@ -453,7 +456,7 @@
           "SafariServices"
         ],
         "PRODUCT_NAME": "$(TARGET_NAME)",
-        "PRODUCT_BUNDLE_IDENTIFIER": "dev.meoooh.intraevents.Extension",
+        "PRODUCT_BUNDLE_IDENTIFIER": "$(MAC_APP_BUNDLE_ID).Extension",
         "SWIFT_VERSION": "5.0",
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
         "SWIFT_EMIT_LOC_STRINGS": "YES",
@@ -526,8 +529,12 @@
     "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",
     "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
     "VALIDATE_PRODUCT[config=Release]": "YES",
+    "MAC_APP_BUNDLE_ID[config=Debug]": "dev.meoooh.intraevents.debug",
+    "MAC_APP_BUNDLE_ID[config=Release]": "dev.meoooh.intraevents",
+    "MAC_APP_NAME[config=Debug]": "42 Events Debug",
+    "MAC_APP_NAME[config=Release]": "42 Events",
     "MARKETING_VERSION": "1.0.1",
-    "CURRENT_PROJECT_VERSION": "11"
+    "CURRENT_PROJECT_VERSION": "12"
   },
   "last-upgrade": "27.3",
   "last-swift-update": "27.3"

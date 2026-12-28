@@ -83,7 +83,7 @@ npm test
 The tests cover browser behavior and the demo in jsdom, plus package contents and Xcode resource references in Python.
 
 - **Safari** — Open `safari/IntraEvents.xcodeproj` in Xcode 27.3. Select the `IntraEvents` scheme, choose an iPhone or iPad simulator or device, and run the app. For a physical device, configure signing for both the app and extension targets.
-- **Safari on Mac** — Select the `42 Events` scheme and **My Mac**. Use the same team for the app and its extension. For direct distribution archive the app, sign with Developer ID, notarize it and staple the ticket before packaging with `ditto -c -k --keepParent`.
+- **Safari on Mac** — Select the `42 Events` scheme and **My Mac**. Use the same team for the app and its extension. Debug builds appear as **42 Events Debug** and use separate bundle IDs. Enable only one variant at a time in Safari so the page runs one copy of the script. For direct distribution archive the Release configuration, sign with Developer ID, notarize it and staple the ticket before packaging with `ditto -c -k --keepParent`.
 - **Chrome** — Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the repository root.
 
 Chrome, Firefox and Safari on Mac share the toolbar popup in `index.html`. The setup apps and extension popups show their installed version and short Git revision. Xcode and the package scripts read the current commit. For an unpacked build, run `python3 scripts/revision.py` after switching commits and reload the extension.

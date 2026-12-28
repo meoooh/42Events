@@ -2,10 +2,12 @@ import AppKit
 import SafariServices
 import SwiftUI
 
+private let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "42 Events"
+
 @main
 struct GuideApp: App {
     var body: some Scene {
-        Window("42 Events", id: "guide") {
+        Window(appName, id: "guide") {
             GuideView()
                 .frame(minWidth: 380, minHeight: 340)
         }
@@ -32,8 +34,8 @@ private struct GuideView: View {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 VStack(alignment: .leading, spacing: 16) {
-                    instruction("1.circle.fill", title: status == .enabled ? "Enabled in Safari" : "Enable 42 Events",
-                                detail: "In Safari, choose Settings → Extensions and select 42 Events.")
+                    instruction("1.circle.fill", title: status == .enabled ? "Enabled in Safari" : "Enable \(appName)",
+                                detail: "In Safari, choose Settings → Extensions and select \(appName).")
                     Divider()
                     instruction("2.circle.fill", title: "Allow access to your profile",
                                 detail: "Sign in to 42 Intra. Allow the extension on your profile when Safari asks, then reload the page.")
@@ -82,7 +84,7 @@ private struct GuideView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("42 Events")
+                    Text(verbatim: appName)
                         .font(.largeTitle.bold())
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 4)
