@@ -1,0 +1,509 @@
+{
+  "default-configuration": "Release",
+  "configurations": [
+    "Debug",
+    "Release"
+  ],
+  "localizations": {
+    "development": "en",
+    "supported": [
+      "Base"
+    ]
+  },
+  "files": [
+    {
+      "kind": "group",
+      "path": "App",
+      "children": [
+        {
+          "path": "GuideApp.swift",
+          "target-membership": [
+            "IntraEvents/compile-sources"
+          ]
+        },
+        {
+          "path": "DemoView.swift",
+          "target-membership": [
+            "IntraEvents/compile-sources"
+          ]
+        },
+        {
+          "path": "Assets.xcassets",
+          "target-membership": [
+            "IntraEvents/resources"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "group",
+      "path": "Extension",
+      "children": [
+        {
+          "path": "SafariWebExtensionHandler.swift",
+          "target-membership": [
+            "IntraEvents Extension/compile-sources",
+            "42 Events Extension/compile-sources"
+          ]
+        },
+        {
+          "path": "Info.plist"
+        },
+        {
+          "path": "icon.png",
+          "target-membership": [
+            "IntraEvents Extension/resources",
+            "42 Events Extension/resources"
+          ]
+        },
+        {
+          "path": "toolbar.svg",
+          "target-membership": [
+            "IntraEvents Extension/resources",
+            "42 Events Extension/resources"
+          ]
+        },
+        {
+          "path": "popup.html",
+          "target-membership": [
+            "IntraEvents Extension/resources"
+          ]
+        },
+        {
+          "path": "manifest.json",
+          "target-membership": [
+            "IntraEvents Extension/resources",
+            "42 Events Extension/resources"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "group",
+      "path": "Mac",
+      "children": [
+        {
+          "path": "GuideApp.swift",
+          "target-membership": [
+            "42 Events/compile-sources"
+          ]
+        },
+        {
+          "path": "Assets.xcassets",
+          "target-membership": [
+            "42 Events/resources"
+          ]
+        },
+        {
+          "path": "popup.html",
+          "target-membership": [
+            "42 Events Extension/resources"
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "group",
+      "path": "Demo",
+      "children": [
+        {
+          "path": "demo.css",
+          "target-membership": [
+            "IntraEvents/resources",
+            "IntraEvents Extension/resources"
+          ]
+        },
+        {
+          "path": "demo.html",
+          "target-membership": [
+            "IntraEvents/resources",
+            "IntraEvents Extension/resources"
+          ]
+        },
+        {
+          "path": "demo.js",
+          "target-membership": [
+            "IntraEvents/resources",
+            "IntraEvents Extension/resources"
+          ]
+        }
+      ]
+    },
+    {
+      "path": "BuildLabel.swift",
+      "target-membership": [
+        "IntraEvents/compile-sources",
+        "42 Events/compile-sources"
+      ]
+    },
+    {
+      "path": "../scripts/popup-version.js",
+      "target-membership": [
+        "IntraEvents Extension/resources",
+        "42 Events Extension/resources"
+      ]
+    },
+    {
+      "path": "../scripts/index.js",
+      "target-membership": [
+        "IntraEvents/resources",
+        "IntraEvents Extension/resources",
+        "42 Events Extension/resources"
+      ]
+    },
+    {
+      "path": "PrivacyInfo.xcprivacy",
+      "target-membership": [
+        "IntraEvents/resources",
+        "IntraEvents Extension/resources",
+        "42 Events/resources",
+        "42 Events Extension/resources"
+      ]
+    },
+    {
+      "kind": "group",
+      "name": "Products",
+      "children": [
+        {
+          "path": "<PRODUCTS>/IntraEvents.app",
+          "id": "3347973C30E2047600442746",
+          "type": "wrapper.application",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/IntraEvents Extension.appex",
+          "id": "3347975930E2047700442746",
+          "type": "wrapper.app-extension",
+          "index": false,
+          "target-membership": [
+            {
+              "build-phase": "IntraEvents/copy/Embed Foundation Extensions",
+              "header-preservation": "remove-on-copy"
+            }
+          ]
+        },
+        {
+          "path": "<PRODUCTS>/42 Events.app",
+          "id": "336C3C0630E2124A008708FB",
+          "type": "wrapper.application",
+          "index": false
+        },
+        {
+          "path": "<PRODUCTS>/42 Events Extension.appex",
+          "id": "336C3C2130E2124B008708FB",
+          "type": "wrapper.app-extension",
+          "index": false,
+          "target-membership": [
+            {
+              "build-phase": "42 Events/copy/Embed Foundation Extensions",
+              "header-preservation": "remove-on-copy"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "targets": [
+    {
+      "name": "IntraEvents",
+      "id": "3347973B30E2047600442746",
+      "product": "Products/IntraEvents.app",
+      "product-type": "application",
+      "dependencies": [
+        "IntraEvents Extension"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+        {
+          "kind": "copy",
+          "name": "Embed Foundation Extensions",
+          "bundle-base-path": "plugins-directory"
+        },
+        {
+          "kind": "script",
+          "name": "Record Git revision",
+          "input-paths": [
+            "$(SRCROOT)/../.git"
+          ],
+          "output-paths": [
+            "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/revision.txt"
+          ],
+          "shell": "/bin/sh",
+          "script": [
+            "set -eu",
+            "git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD > \"$SCRIPT_OUTPUT_FILE_0\""
+          ]
+        }
+      ],
+      "build-settings": {
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+        "CODE_SIGN_STYLE": "Automatic",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_CFBundleDisplayName": "42 Events",
+        "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents": "YES",
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad": "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone": "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks"
+        ],
+        "OTHER_LDFLAGS": [
+          "-framework",
+          "SafariServices",
+          "-framework",
+          "WebKit"
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "dev.meoooh.intraevents",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_EMIT_LOC_STRINGS": "YES",
+        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+        "SWIFT_VERSION": "5.0",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+        "INFOPLIST_KEY_UIApplicationSceneManifest_Generation": "YES",
+        "INFOPLIST_KEY_UILaunchScreen_Generation": "YES",
+        "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
+        "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity"
+      }
+    },
+    {
+      "name": "IntraEvents Extension",
+      "id": "3347975830E2047700442746",
+      "product": "Products/IntraEvents Extension.appex",
+      "product-type": "app-extension",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+        {
+          "kind": "script",
+          "name": "Record Git revision",
+          "input-paths": [
+            "$(SRCROOT)/../.git"
+          ],
+          "output-paths": [
+            "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/revision.txt"
+          ],
+          "shell": "/bin/sh",
+          "script": [
+            "set -eu",
+            "git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD > \"$SCRIPT_OUTPUT_FILE_0\""
+          ]
+        }
+      ],
+      "build-settings": {
+        "CODE_SIGN_STYLE": "Automatic",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_CFBundleDisplayName": "42 Events",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+          "@executable_path/../../Frameworks"
+        ],
+        "OTHER_LDFLAGS": [
+          "-framework",
+          "SafariServices"
+        ],
+        "PRODUCT_BUNDLE_IDENTIFIER": "dev.meoooh.intraevents.Extension",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "SKIP_INSTALL": "YES",
+        "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_EMIT_LOC_STRINGS": "YES",
+        "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY": "YES",
+        "SWIFT_VERSION": "5.0",
+        "TARGETED_DEVICE_FAMILY": "1,2",
+        "INFOPLIST_FILE": "Extension/Info.plist",
+        "APPLICATION_EXTENSION_API_ONLY": "YES"
+      }
+    },
+    {
+      "name": "42 Events",
+      "id": "336C3C0530E2124A008708FB",
+      "product": "Products/42 Events.app",
+      "product-type": "application",
+      "dependencies": [
+        "42 Events Extension"
+      ],
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+        {
+          "kind": "copy",
+          "name": "Embed Foundation Extensions",
+          "bundle-base-path": "plugins-directory"
+        },
+        {
+          "kind": "script",
+          "name": "Record Git revision",
+          "input-paths": [
+            "$(SRCROOT)/../.git"
+          ],
+          "output-paths": [
+            "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/revision.txt"
+          ],
+          "shell": "/bin/sh",
+          "script": [
+            "set -eu",
+            "git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD > \"$SCRIPT_OUTPUT_FILE_0\""
+          ]
+        }
+      ],
+      "build-settings": {
+        "SDKROOT": "macosx",
+        "SUPPORTED_PLATFORMS": "macosx",
+        "MACOSX_DEPLOYMENT_TARGET": "14.0",
+        "CODE_SIGN_STYLE": "Automatic",
+        "ENABLE_APP_SANDBOX": "YES",
+        "ENABLE_HARDENED_RUNTIME": "YES",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_CFBundleDisplayName": "42 Events",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "© 2026 Hangi Kim",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/../Frameworks"
+        ],
+        "OTHER_LDFLAGS": [
+          "-framework",
+          "SafariServices"
+        ],
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "dev.meoooh.intraevents",
+        "SWIFT_VERSION": "5.0",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_EMIT_LOC_STRINGS": "YES",
+        "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
+        "INFOPLIST_KEY_NSPrincipalClass": "NSApplication",
+        "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
+        "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.productivity",
+        "SWIFT_DEFAULT_ACTOR_ISOLATION": "MainActor"
+      }
+    },
+    {
+      "name": "42 Events Extension",
+      "id": "336C3C2030E2124B008708FB",
+      "product": "Products/42 Events Extension.appex",
+      "product-type": "app-extension",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+        "resources",
+        {
+          "kind": "script",
+          "name": "Record Git revision",
+          "input-paths": [
+            "$(SRCROOT)/../.git"
+          ],
+          "output-paths": [
+            "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/revision.txt"
+          ],
+          "shell": "/bin/sh",
+          "script": [
+            "set -eu",
+            "git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD > \"$SCRIPT_OUTPUT_FILE_0\""
+          ]
+        }
+      ],
+      "build-settings": {
+        "SDKROOT": "macosx",
+        "SUPPORTED_PLATFORMS": "macosx",
+        "MACOSX_DEPLOYMENT_TARGET": "14.0",
+        "CODE_SIGN_STYLE": "Automatic",
+        "ENABLE_APP_SANDBOX": "YES",
+        "ENABLE_HARDENED_RUNTIME": "YES",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_CFBundleDisplayName": "42 Events",
+        "INFOPLIST_KEY_NSHumanReadableCopyright": "© 2026 Hangi Kim",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/../Frameworks",
+          "@executable_path/../../../../Frameworks"
+        ],
+        "OTHER_LDFLAGS": [
+          "-framework",
+          "SafariServices"
+        ],
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "dev.meoooh.intraevents.Extension",
+        "SWIFT_VERSION": "5.0",
+        "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
+        "SWIFT_EMIT_LOC_STRINGS": "YES",
+        "INFOPLIST_FILE": "Extension/Info.plist",
+        "SKIP_INSTALL": "YES",
+        "APPLICATION_EXTENSION_API_ONLY": "YES"
+      }
+    }
+  ],
+  "build-settings": {
+    "ALWAYS_SEARCH_USER_PATHS": "NO",
+    "ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS": "YES",
+    "CLANG_ANALYZER_NONNULL": "YES",
+    "CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION": "YES_AGGRESSIVE",
+    "CLANG_CXX_LANGUAGE_STANDARD": "gnu++20",
+    "CLANG_ENABLE_MODULES": "YES",
+    "CLANG_ENABLE_OBJC_ARC": "YES",
+    "CLANG_ENABLE_OBJC_WEAK": "YES",
+    "CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING": "YES",
+    "CLANG_WARN_BOOL_CONVERSION": "YES",
+    "CLANG_WARN_COMMA": "YES",
+    "CLANG_WARN_CONSTANT_CONVERSION": "YES",
+    "CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS": "YES",
+    "CLANG_WARN_DIRECT_OBJC_ISA_USAGE": "YES_ERROR",
+    "CLANG_WARN_DOCUMENTATION_COMMENTS": "YES",
+    "CLANG_WARN_EMPTY_BODY": "YES",
+    "CLANG_WARN_ENUM_CONVERSION": "YES",
+    "CLANG_WARN_INFINITE_RECURSION": "YES",
+    "CLANG_WARN_INT_CONVERSION": "YES",
+    "CLANG_WARN_NON_LITERAL_NULL_CONVERSION": "YES",
+    "CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF": "YES",
+    "CLANG_WARN_OBJC_LITERAL_CONVERSION": "YES",
+    "CLANG_WARN_OBJC_ROOT_CLASS": "YES_ERROR",
+    "CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER": "YES",
+    "CLANG_WARN_RANGE_LOOP_ANALYSIS": "YES",
+    "CLANG_WARN_STRICT_PROTOTYPES": "YES",
+    "CLANG_WARN_SUSPICIOUS_MOVE": "YES",
+    "CLANG_WARN_UNGUARDED_AVAILABILITY": "YES_AGGRESSIVE",
+    "CLANG_WARN_UNREACHABLE_CODE": "YES",
+    "CLANG_WARN__DUPLICATE_METHOD_MATCH": "YES",
+    "COPY_PHASE_STRIP": "NO",
+    "DEBUG_INFORMATION_FORMAT[config=Debug]": "dwarf",
+    "DEBUG_INFORMATION_FORMAT[config=Release]": "dwarf-with-dsym",
+    "ENABLE_NS_ASSERTIONS[config=Release]": "NO",
+    "ENABLE_STRICT_OBJC_MSGSEND": "YES",
+    "ENABLE_TESTABILITY[config=Debug]": "YES",
+    "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
+    "GCC_C_LANGUAGE_STANDARD": "gnu17",
+    "GCC_DYNAMIC_NO_PIC[config=Debug]": "NO",
+    "GCC_NO_COMMON_BLOCKS": "YES",
+    "GCC_OPTIMIZATION_LEVEL[config=Debug]": "0",
+    "GCC_PREPROCESSOR_DEFINITIONS[config=Debug]": [
+      "DEBUG=1",
+      "$(inherited)"
+    ],
+    "GCC_WARN_64_TO_32_BIT_CONVERSION": "YES",
+    "GCC_WARN_ABOUT_RETURN_TYPE": "YES_ERROR",
+    "GCC_WARN_UNDECLARED_SELECTOR": "YES",
+    "GCC_WARN_UNINITIALIZED_AUTOS": "YES_AGGRESSIVE",
+    "GCC_WARN_UNUSED_FUNCTION": "YES",
+    "GCC_WARN_UNUSED_VARIABLE": "YES",
+    "IPHONEOS_DEPLOYMENT_TARGET": "18.0",
+    "LOCALIZATION_PREFERS_STRING_CATALOGS": "YES",
+    "MTL_ENABLE_DEBUG_INFO[config=Debug]": "INCLUDE_SOURCE",
+    "MTL_ENABLE_DEBUG_INFO[config=Release]": "NO",
+    "MTL_FAST_MATH": "YES",
+    "ONLY_ACTIVE_ARCH[config=Debug]": "YES",
+    "SDKROOT": "iphoneos",
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG $(inherited)",
+    "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",
+    "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
+    "VALIDATE_PRODUCT[config=Release]": "YES",
+    "MARKETING_VERSION": "1.0.0",
+    "CURRENT_PROJECT_VERSION": "6"
+  },
+  "last-upgrade": "27.3",
+  "last-swift-update": "27.3"
+}

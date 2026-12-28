@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>42 Events</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ink: #004d48;
+      --surface: #ddf6f0;
+      --accent: #006c64;
+      --secondary: #525d63;
+      --line: #dce5e4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: #b6ffee;
+        --surface: #083735;
+        --accent: #82edd9;
+        --secondary: #b8c5c8;
+        --line: #3c4849;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; width: 346px; padding: 18px; font: 14px/1.45 system-ui, sans-serif; }
+    h1 { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 21px; }
+    img { border-radius: 8px; }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .open {
+      display: block;
+      padding: 10px;
+      border-radius: 11px;
+      background: var(--surface);
+      color: var(--ink);
+      text-align: center;
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .open:hover { box-shadow: inset 0 0 0 1px var(--accent); }
+    p { margin: 12px 0; }
+    h2 { margin: 16px 0 4px; font-size: 15px; color: var(--accent); }
+    h2 + p { margin-top: 0; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { display: flex; align-items: baseline; gap: 8px; margin: 5px 0; }
+    .note { color: var(--secondary); font-size: 12px; }
+    footer { display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px; }
+    #build-version { display: block; margin-top: 12px; text-align: center; font: 12px/1.5 ui-monospace, monospace; color: inherit; opacity: .75; }
+  </style>
+</head>
+<body>
+  <h1><img src="icon.png" alt="" width="34" height="34">42 Events</h1>
+  <a class="open" href="https://profile-v3.intra.42.fr/" target="_blank" rel="noopener noreferrer">Open 42 Intra</a>
+  <p>Sign in and allow 42 Events to access your Intra profile when Safari asks. Then reload the page.</p>
+
+  <h2>Your agenda</h2>
+  <p>Times use your local time zone. Click a time to switch between 12- and 24-hour formats. Click a date to switch between the day number and Today, D-1 or D-n. Click again to switch back.</p>
+  <p>Open an event and click its title to view the details in a new tab.</p>
+  <ul>
+    <li><span aria-hidden="true">🔗</span> Copy the event link.</li>
+    <li><span aria-hidden="true">📅</span> Prepare an event in Google Calendar.</li>
+  </ul>
+  <p class="note">Opening the calendar link sends Google the title, times, description and any included location or event URL, even if you choose not to save the event.</p>
+  <footer>
+    <a href="https://github.com/meoooh/42Events/blob/master/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy policy</a>
+    <a href="https://github.com/meoooh/42Events/issues" target="_blank" rel="noopener noreferrer">Support</a>
+  </footer>
+  <small id="build-version"></small>
+  <script src="popup-version.js"></script>
+</body>
+</html>

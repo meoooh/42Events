@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "42 Events",
+  "description": "See 42 Intra events in your time zone, copy links and prepare calendar entries.",
+  "version": "1.0.0",
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "42 Events",
+    "default_icon": "toolbar.svg",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://profile-v3.intra.42.fr/*",
+        "https://profile.intra.42.fr/*"
+      ],
+      "exclude_matches": [
+        "https://profile-v3.intra.42.fr/events/*",
+        "https://profile-v3.intra.42.fr/exams/*",
+        "https://profile.intra.42.fr/events/*",
+        "https://profile.intra.42.fr/exams/*"
+      ],
+      "js": [
+        "index.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="ocean" x1="0%" y1="0%" x2="95%" y2="100%">
+      <stop stop-color="#0CB5A4"/><stop offset="0.5" stop-color="#007E77"/><stop offset="1" stop-color="#003942"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="35%" y2="100%">
+      <stop stop-color="#FFF"/><stop offset="1" stop-color="#D2FFF3"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="70%" y2="100%">
+      <stop stop-color="#BCFFEB"/><stop offset="1" stop-color="#44E3BC"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#ocean)"/>
+  <g transform="rotate(-7 464 492)">
+    <rect x="162" y="221" width="620" height="592" rx="118" fill="#00383D" opacity=".34"/>
+    <rect x="162" y="198" width="620" height="592" rx="118" fill="url(#paper)"/>
+    <path d="M259 363 H685" fill="none" stroke="#009688" stroke-width="31" stroke-linecap="round"/>
+    <path d="M321 164 V266 M624 164 V266" stroke="#00665F" stroke-width="78" stroke-linecap="round"/>
+    <path d="M321 164 V266 M624 164 V266" stroke="#77F5CE" stroke-width="50" stroke-linecap="round"/>
+    <path d="M279 485 H317 M416 485 H454 M279 611 H317" stroke="#007E71" stroke-width="68" stroke-linecap="round"/>
+  </g>
+  <circle cx="658" cy="650" r="248" fill="#004849"/>
+  <circle cx="658" cy="650" r="214" fill="url(#glass)"/>
+  <circle cx="658" cy="650" r="203" fill="none" stroke="#F0FFF8" stroke-opacity=".62" stroke-width="6"/>
+  <path d="M658 510 V650 L756 714" fill="none" stroke="#004849" stroke-linejoin="round" stroke-linecap="round" stroke-width="53"/>
+  <circle cx="658" cy="650" r="36" fill="#004849"/>
+</svg>

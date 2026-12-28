@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>42 Events</title>
+  <style>
+    :root { --ink:#004d48; --surface:#ddf6f0; --accent:#006c64; }
+    @media(prefers-color-scheme: dark) { :root { --ink:#b6ffee; --surface:#083735; --accent:#82edd9; } }
+    * { box-sizing:border-box; }
+    body { font: -apple-system-body; line-height:1.4; margin:0; width:min(340px,100vw); padding:18px; }
+    h1 { font-size:1.25rem; display:flex; gap:10px; align-items:center; margin:0 0 14px; }
+    img { border-radius:8px; }
+    a { color:var(--accent); display:inline-block; padding:12px 0; }
+    .open { background:var(--surface); color:var(--ink); font-weight:600; text-align:center; text-decoration:none; display:block; border-radius:12px; }
+    p { margin:12px 0; }
+    .note, footer { font-size:.84rem; }
+    footer { display:flex; justify-content:space-between; }
+    #build-version { display: block; margin-top: 12px; text-align: center; font: 12px/1.5 ui-monospace, monospace; color: inherit; opacity: .75; }
+  </style>
+</head>
+<body>
+  <h1><img src="icon.png" alt="" width="34" height="34">42 Events</h1>
+  <a class="open" href="https://profile-v3.intra.42.fr/" target="_blank" rel="noopener noreferrer">Open 42 Intra</a>
+  <p>Allow access to your Intra profile, sign in and reload. Tap a date or time to switch formats.</p>
+  <p>Open an event and tap ⋯ to add it to your calendar or copy its link.</p>
+  <p class="note">The iCalendar (.ics) file is created on your device. Choose a calendar before saving. Your calendar account may sync the event.</p>
+  <footer>
+    <a href="demo.html" target="_blank" rel="noopener">Try the demo</a>
+    <a href="https://github.com/meoooh/42Events/blob/master/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a>
+    <a href="https://github.com/meoooh/42Events/issues" target="_blank" rel="noopener noreferrer">Support</a>
+  </footer>
+  <small id="build-version"></small>
+  <script src="popup-version.js"></script>
+</body>
+</html>
