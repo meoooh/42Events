@@ -26,7 +26,7 @@ Requires macOS 14 or later. Choose one installation method. If you already have 
 
 ### Download the Mac app
 
-1. [Download 42 Events for Mac](https://github.com/meoooh/42Events/releases/download/safari-v1.0.0/42-Events-1.0.0-macOS.zip).
+1. [Download 42 Events for Mac](https://github.com/meoooh/42Events/releases/download/safari-v1.0.0-8/42-Events-1.0.0-8-macOS.zip).
 2. Open **Downloads** and double-click the ZIP file if it hasn't already opened.
 3. Drag **42 Events** into **Applications**.
 
