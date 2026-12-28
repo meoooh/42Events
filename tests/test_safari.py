@@ -3,6 +3,7 @@ from pathlib import Path
 import plistlib
 import subprocess
 import sys
+import tempfile
 import unittest
 import zipfile
 
@@ -14,10 +15,38 @@ SAFARI = ROOT / "safari"
 class SafariTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.output_dir = Path(tmp.name)
         cls.project = json.loads((SAFARI / "IntraEvents.xcodeproj/project.xcproj").read_text())
-        cls.package = subprocess.check_output(
-            [sys.executable, str(ROOT / "scripts/package_safari.py")], text=True
-        ).strip()
+        cls.package = cls.build_package()
+
+    @classmethod
+    def build_package(cls, *options):
+        result = subprocess.check_output(
+            [sys.executable, ROOT / "scripts/package_safari.py", "--output-dir", cls.output_dir, *options],
+            text=True
+        )
+        return Path(result.strip())
+
+    def test_safari_packages_can_be_kept_by_build_number(self):
+        settings = self.project["build-settings"]
+        version = settings["MARKETING_VERSION"]
+        build = settings["CURRENT_PROJECT_VERSION"]
+        self.assertEqual(self.package, self.output_dir / f"42-events-safari-{version}.zip")
+        for platform, options in (("", []), ("macos-", ["--macos"])):
+            path = self.build_package("--include-build", *options)
+            self.assertEqual(path, self.output_dir / f"42-events-safari-{platform}{version}-{build}.zip")
+            self.assertTrue(path.is_file())
+
+    def test_every_target_checks_revision_on_incremental_builds(self):
+        # A linked worktree's .git file stays unchanged across commits.
+        for target in self.project["targets"]:
+            with self.subTest(target=target["name"]):
+                phase, = (p for p in target["build-phases"]
+                          if isinstance(p, dict) and p.get("name") == "Record Git revision")
+                self.assertTrue(phase["run-on-every-build"])
+                self.assertTrue(phase["output-paths"][0].endswith("/revision.txt"))
 
     def test_safari_uses_shared_code_and_only_profile_origins(self):
         original = json.loads((ROOT / "manifest.json").read_text())
@@ -64,9 +93,8 @@ class SafariTests(unittest.TestCase):
             self.assertEqual(package.read("revision.txt"), subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT))
             self.assertIn(b'src="popup-version.js"', package.read("popup.html"))
 
-        mac_package = subprocess.check_output(
-            [sys.executable, str(ROOT / "scripts/package_safari.py"), "--macos"], text=True
-        ).strip()
+        mac_package = self.build_package("--macos")
+        self.assertEqual(mac_package.parent, self.output_dir)
         for mobile, desktop in ((app, mac), (extension, mac_extension)):
             settings = desktop["build-settings"]
             self.assertEqual(settings["PRODUCT_BUNDLE_IDENTIFIER"], mobile["build-settings"]["PRODUCT_BUNDLE_IDENTIFIER"])

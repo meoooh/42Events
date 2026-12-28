@@ -227,8 +227,12 @@
           "shell": "/bin/sh",
           "script": [
             "set -eu",
-            "git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD > \"$SCRIPT_OUTPUT_FILE_0\""
-          ]
+            "revision=$(git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD)",
+            "if [ ! -f \"$SCRIPT_OUTPUT_FILE_0\" ] || [ \"$(cat \"$SCRIPT_OUTPUT_FILE_0\")\" != \"$revision\" ]; then",
+            "  printf '%s\\n' \"$revision\" > \"$SCRIPT_OUTPUT_FILE_0\"",
+            "fi"
+          ],
+          "run-on-every-build": true
         }
       ],
       "build-settings": {
@@ -284,8 +288,12 @@
           "shell": "/bin/sh",
           "script": [
             "set -eu",
-            "git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD > \"$SCRIPT_OUTPUT_FILE_0\""
-          ]
+            "revision=$(git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD)",
+            "if [ ! -f \"$SCRIPT_OUTPUT_FILE_0\" ] || [ \"$(cat \"$SCRIPT_OUTPUT_FILE_0\")\" != \"$revision\" ]; then",
+            "  printf '%s\\n' \"$revision\" > \"$SCRIPT_OUTPUT_FILE_0\"",
+            "fi"
+          ],
+          "run-on-every-build": true
         }
       ],
       "build-settings": {
@@ -343,8 +351,12 @@
           "shell": "/bin/sh",
           "script": [
             "set -eu",
-            "git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD > \"$SCRIPT_OUTPUT_FILE_0\""
-          ]
+            "revision=$(git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD)",
+            "if [ ! -f \"$SCRIPT_OUTPUT_FILE_0\" ] || [ \"$(cat \"$SCRIPT_OUTPUT_FILE_0\")\" != \"$revision\" ]; then",
+            "  printf '%s\\n' \"$revision\" > \"$SCRIPT_OUTPUT_FILE_0\"",
+            "fi"
+          ],
+          "run-on-every-build": true
         }
       ],
       "build-settings": {
@@ -413,8 +425,12 @@
           "shell": "/bin/sh",
           "script": [
             "set -eu",
-            "git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD > \"$SCRIPT_OUTPUT_FILE_0\""
-          ]
+            "revision=$(git -C \"$SRCROOT/..\" rev-parse --short=7 HEAD)",
+            "if [ ! -f \"$SCRIPT_OUTPUT_FILE_0\" ] || [ \"$(cat \"$SCRIPT_OUTPUT_FILE_0\")\" != \"$revision\" ]; then",
+            "  printf '%s\\n' \"$revision\" > \"$SCRIPT_OUTPUT_FILE_0\"",
+            "fi"
+          ],
+          "run-on-every-build": true
         }
       ],
       "build-settings": {

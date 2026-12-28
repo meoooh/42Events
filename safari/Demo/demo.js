@@ -47,12 +47,12 @@
     }
   ];
 
-  function metadata(event) {
+  function metadata(event, countdown = '') {
     const meta = clone('meta');
     const hours = Math.floor(event.duration / 60);
     const minutes = event.duration % 60;
     meta.querySelector('.duration').textContent = (hours ? hours + 'h' : '') + (minutes ? minutes + 'm' : '');
-    meta.querySelector('.countdown').textContent = event.day === 0 ? 'today' : event.day === 1 ? 'tomorrow' : `in ${event.day} days`;
+    meta.querySelector('.countdown').textContent = countdown;
     meta.querySelector('.location').textContent = event.location;
     meta.querySelector('.capacity').textContent = capacity(event);
     return meta;
@@ -67,9 +67,10 @@
     const dialog = backdrop.querySelector('#details');
     const subscribe = dialog.querySelector('#subscribe');
     dialog.dataset.type = event.category;
+    dialog.dataset.eventId = event.id;
     dialog.querySelector('.category').textContent = event.category;
     dialog.querySelector('h4').textContent = event.name;
-    dialog.querySelector('header').after(metadata(event));
+    dialog.querySelector('header').after(metadata(event, row.querySelector('.countdown').textContent));
     dialog.querySelector('.description').textContent = event.description;
     dialog.querySelector('.reminder').textContent = event.reminder;
 
@@ -128,9 +129,7 @@
     const row = clone('row');
     row.__reactEventContext = { child: { dependencies: { firstContext: { memoizedValue: { event } } } } };
     row.dataset.type = event.category;
-    row.querySelector('.weekday').textContent = start.toLocaleDateString('en', { weekday: 'short' });
     row.querySelector('.day').textContent = start.getDate();
-    row.querySelector('.month').textContent = start.toLocaleDateString('en', { month: 'long' });
     row.querySelector('.category').textContent = event.category;
     row.querySelector('strong').textContent = event.name;
     row.querySelector('.preview').textContent = event.category === 'Workshop'
@@ -139,8 +138,39 @@
     const trigger = row.querySelector('.summary');
     trigger.append(metadata(event));
     trigger.addEventListener('click', () => openDetails(event, row, trigger));
-    return { row, event };
+    const mark = document.createElement('li');
+    const markTitle = document.createElement('span');
+    const status = document.createElement('strong');
+    status.textContent = 'Pending';
+    mark.append(markTitle, status);
+    return { row, event, start, mark, markTitle };
   });
+
+  // Use the shared script's refresh cycle so the demo and its time buttons
+  // agree after a local midnight, a time zone change or a cached page restore.
+  const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  const localDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+  function setText(node, value) {
+    if (node.textContent !== value) node.textContent = value;
+  }
+  function refreshDates() {
+    const currentDay = localDay(new Date());
+    // Date formatters capture the device's time zone when created.
+    const weekday = new Intl.DateTimeFormat('en', { weekday: 'short' });
+    const month = new Intl.DateTimeFormat('en', { month: 'long' });
+    const markDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
+    const dialog = document.getElementById('details');
+    for (const { row, event, start, markTitle } of events) {
+      const countdown = relative.format(localDay(start) - currentDay, 'day');
+      setText(row.querySelector('.weekday'), weekday.format(start));
+      setText(row.querySelector('.month'), month.format(start));
+      setText(row.querySelector('.countdown'), countdown);
+      if (dialog?.dataset.eventId === event.id) setText(dialog.querySelector('.countdown'), countdown);
+      setText(markTitle, `${event.name} · ${markDate.format(start)}`);
+    }
+  }
+  document.addEventListener('42events-demo-refresh', refreshDates);
+  refreshDates();
 
   function show(view) {
     all.setAttribute('aria-pressed', view === all);
@@ -148,18 +178,9 @@
     marks.hidden = view !== scores;
     agenda.hidden = view === scores;
     if (view === scores) {
-      pending.replaceChildren();
-      for (const { event } of events) {
-        if (!event.joined) continue;
-        const item = document.createElement('li');
-        const status = document.createElement('strong');
-        status.textContent = 'Pending';
-        const date = new Date(event.beginAt).toLocaleDateString('en', { month: 'short', day: 'numeric' });
-        item.append(`${event.name} · ${date}`, status);
-        pending.append(item);
-      }
+      pending.replaceChildren(...events.filter(entry => entry.event.joined).map(entry => entry.mark));
     } else {
-      const shown = view === all ? [...events].sort((a, b) => a.event.day - b.event.day) : events.slice(0, 4);
+      const shown = view === all ? [...events].sort((a, b) => a.start - b.start) : events.slice(0, 4);
       agenda.replaceChildren(...shown.map(entry => entry.row));
     }
   }

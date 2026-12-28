@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '..');
 const demo = path.join(root, 'safari/Demo');
 const page = readFileSync(path.join(demo, 'demo.html'), 'utf8');
 
-function loadDemo(t, url) {
+function loadDemo(t, url, now = new Date(2026, 11, 31, 12).getTime()) {
   const { window } = new JSDOM(page, { url, runScripts: 'outside-only', pretendToBeVisual: true });
   const { document } = window;
   const observers = [];
@@ -27,8 +27,9 @@ function loadDemo(t, url) {
   const NativeDate = window.Date;
   window.Date = class extends NativeDate {
     constructor(...args) {
-      super(...(args.length ? args : [2026, 11, 31, 12]));
+      super(...(args.length ? args : [now]));
     }
+    static now() { return now; }
   };
   window.matchMedia = query => ({ matches: /coarse|reduced-motion/.test(query) });
   const clipboard = [];
@@ -59,7 +60,7 @@ function loadDemo(t, url) {
   window.eval(readFileSync(path.join(demo, scripts[0]), 'utf8'));
   assert.equal(document.querySelector('.font-bold, .event-actions-42events'), null);
   window.eval(readFileSync(path.join(root, 'scripts', scripts[1]), 'utf8'));
-  return { window, document, clipboard, previews, files };
+  return { window, document, clipboard, previews, files, setNow(value) { now = value; } };
 }
 
 async function waitForElement(document, selector) {
@@ -224,4 +225,70 @@ test('demo subscriptions and event marks are local and follow the selected event
   marks.click();
   assert.equal(agenda.children.length, 4);
   assert.equal(window.location.href, 'file:///demo.html');
+});
+
+test('travel updates the demo card, open sheet and pending mark across a year boundary', async t => {
+  const previousZone = process.env.TZ;
+  t.after(() => {
+    if (previousZone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousZone;
+  });
+  process.env.TZ = 'Europe/Berlin';
+  const { window, document } = loadDemo(t, 'file:///demo.html', Date.parse('2026-12-24T11:00:00Z'));
+  const row = document.querySelector('#agenda li');
+  const fields = () => ['.weekday', '.day', '.month', '.countdown'].map(key => row.querySelector(key).textContent);
+  await waitForElement(document, '.day button');
+  assert.deepEqual(fields(), ['Fri', '1', 'January', 'in 8 days']);
+  row.querySelector('.summary').click();
+  await waitForElement(document, '#details .event-actions-42events');
+  document.querySelector('#subscribe').click();
+  process.env.TZ = 'Pacific/Honolulu';
+  document.dispatchEvent(new window.Event('visibilitychange'));
+  assert.deepEqual(fields(), ['Thu', '31', 'December', 'in 7 days']);
+  assert.equal(document.querySelector('#details .countdown').textContent, 'in 7 days');
+  assert.equal(document.querySelector('#subscribe').getAttribute('aria-pressed'), 'true');
+  document.querySelector('#done').click();
+  document.querySelector('#scores').click();
+  const pending = document.querySelector('#pending li');
+  assert.match(pending.textContent, /Student Exam · Dec 31/);
+  process.env.TZ = 'Europe/Berlin';
+  window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+  assert.equal(document.querySelector('#pending li'), pending);
+  assert.match(pending.textContent, /Student Exam · Jan 1/);
+  assert.deepEqual(fields(), ['Fri', '1', 'January', 'in 8 days']);
+});
+
+test('demo countdown rolls over at local midnight without resetting the dialog', async t => {
+  const { window, document, setNow } = loadDemo(t, 'safari-web-extension://extension-id/demo.html');
+  document.querySelector('#all').click();
+  const [first, second] = document.querySelectorAll('#agenda li');
+  second.querySelector('.summary').click();
+  await waitForElement(document, '#details .event-actions-42events');
+  const countdown = document.querySelector('#details .countdown');
+  assert.equal(countdown.textContent, 'tomorrow');
+  setNow(new Date(2027, 0, 1, 0, 0, 1).getTime());
+  document.dispatchEvent(new window.Event('42events-demo-refresh'));
+  assert.equal(first.querySelector('.countdown').textContent, 'yesterday');
+  assert.equal(second.querySelector('.countdown').textContent, 'today');
+  assert.equal(countdown.textContent, 'today');
+  const text = countdown.firstChild;
+  document.dispatchEvent(new window.Event('42events-demo-refresh'));
+  assert.equal(document.querySelector('#details .countdown').firstChild, text);
+});
+
+test('default demo accent and category backgrounds keep white labels legible', t => {
+  const { window, document } = loadDemo(t, 'file:///demo.html');
+  const style = document.createElement('style');
+  style.textContent = readFileSync(path.join(demo, 'demo.css'), 'utf8');
+  document.head.append(style);
+  for (const row of document.querySelectorAll('#agenda li')) {
+    const palette = window.getComputedStyle(row);
+    for (const name of ['--accent', '--color', '--bar']) {
+      const color = palette.getPropertyValue(name).trim();
+      const [r, g, b] = color.match(/[0-9a-f]{2}/gi).map(hex => parseInt(hex, 16) / 255)
+        .map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+      const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      assert.ok(1.05 / (luminance + 0.05) >= 4.5, row.dataset.type + ' ' + name + ' ' + color);
+    }
+  }
 });

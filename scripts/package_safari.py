@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Make a standalone Safari Web Extension ZIP from the Xcode target's web files."""
-import argparse
 import json
-from pathlib import Path
-import zipfile
 
-from revision import ROOT, revision
+from package_common import package_archive, package_parser
+from revision import ROOT
 
 
 SAFARI = ROOT / "safari"
@@ -19,7 +17,7 @@ def extension_files(entries, target, directory=SAFARI):
         yield from extension_files(entry.get("children", []), target, path)
 
 
-def package(macos=False):
+def package(macos=False, output_dir=ROOT / "dist", include_build=False):
     project = json.loads((SAFARI / "IntraEvents.xcodeproj/project.xcproj").read_text())
     manifest = json.loads((SAFARI / "Extension/manifest.json").read_text())
     version = project["build-settings"]["MARKETING_VERSION"]
@@ -27,9 +25,9 @@ def package(macos=False):
         raise ValueError("Safari app and extension versions differ")
     target = "42 Events Extension" if macos else "IntraEvents Extension"
     platform = "macos-" if macos else ""
-    output = ROOT / "dist" / f"42-events-safari-{platform}{version}.zip"
-    output.parent.mkdir(exist_ok=True)
-    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+    build = f"-{project['build-settings']['CURRENT_PROJECT_VERSION']}" if include_build else ""
+    output = output_dir / f"42-events-safari-{platform}{version}{build}.zip"
+    with package_archive(output) as archive:
         for path in extension_files(project["files"], target):
             archive.write(path, path.name)
         if macos:
@@ -37,11 +35,11 @@ def package(macos=False):
             popup = (ROOT / "index.html").read_bytes()
             archive.writestr(manifest["action"]["default_popup"],
                              popup.replace(b"scripts/popup-version.js", b"popup-version.js"))
-        archive.writestr("revision.txt", revision() + "\n")
     return output
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = package_parser(__doc__)
     parser.add_argument("--macos", action="store_true", help="Use the desktop popup and resources")
-    print(package(parser.parse_args().macos))
+    parser.add_argument("--include-build", action="store_true", help="Include the Xcode build number in the ZIP name")
+    print(package(**vars(parser.parse_args())))

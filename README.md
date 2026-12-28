@@ -70,7 +70,9 @@ Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/eae
 
 ## Development
 
-Clone the project and run the tests from the repository root with Node.js, npm and Python 3 installed.
+Install Git, Node.js, npm and Python 3. The locked version of jsdom requires Node.js `^20.19.0 || ^22.13.0 || >=24.0.0`. The tests have been run with Node.js 26.15.1.
+
+Clone the project and run the tests from the repository root.
 
 ```sh
 git clone https://github.com/meoooh/42Events.git
@@ -96,10 +98,11 @@ python3 scripts/package_chrome.py
 python3 scripts/package_firefox.py
 ```
 
+Pass `--output-dir <dir>` to any of these commands to choose a different output directory. For either Safari package, add `--include-build` to include the Xcode build number in the ZIP filename.
+
 ## Planned improvements
 
 - [ ] Brave support
-- [ ] Downloadable iCalendar files on desktop
 
 ## Privacy and support
 

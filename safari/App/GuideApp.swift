@@ -20,7 +20,8 @@ struct GuideApp: App {
 private struct GuideView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var enabled: Bool?
-    @State private var settingsFailed = false
+    @State private var openingSettings = false
+    @State private var settingsError: String?
 
     private let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
         ?? "42 Events"
@@ -35,19 +36,27 @@ private struct GuideView: View {
                     step(1, enabled == true ? "Extension is on" : "Turn on the extension") {
                         Text("Settings → Apps → Safari → Extensions → \(name)")
                             .foregroundStyle(.secondary)
-                        if #available(iOS 26.2, *), let extensionID, !settingsFailed {
-                            Button(enabled == true ? "Manage in Settings" : "Open Extension Settings") {
+                        if #available(iOS 26.2, *), let extensionID {
+                            Button(settingsButtonTitle) {
+                                openingSettings = true
+                                settingsError = nil
                                 Task {
+                                    defer { openingSettings = false }
                                     do {
                                         try await SFSafariSettings.openExtensionsSettings(forIdentifiers: [extensionID])
                                     } catch {
-                                        settingsFailed = true
+                                        settingsError = error.localizedDescription
                                     }
                                 }
                             }
                             .font(.subheadline.weight(.semibold))
                             .buttonStyle(.bordered)
                             .controlSize(.large)
+                            .disabled(openingSettings)
+                            if let settingsError {
+                                Text("Settings didn’t open. \(settingsError) Try again or follow the path above in Settings.")
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                     }
                     Divider()
@@ -86,6 +95,11 @@ private struct GuideView: View {
             guard scenePhase == .active, #available(iOS 26.2, *), let extensionID else { return }
             enabled = try? await SFSafariExtensionManager.stateOfExtension(withIdentifier: extensionID).isEnabled
         }
+    }
+
+    private var settingsButtonTitle: LocalizedStringKey {
+        if settingsError != nil { return "Try Opening Settings Again" }
+        return enabled == true ? "Manage in Settings" : "Open Extension Settings"
     }
 
     private var header: some View {

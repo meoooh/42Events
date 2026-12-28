@@ -50,8 +50,9 @@ function createExtensionPage({
   };
   window.matchMedia = query => ({ matches: query.includes('pointer: coarse') ? touch : true });
   window.files = new Map();
+  let nextFile = 0;
   window.URL.createObjectURL = blob => {
-    const url = 'blob:https://profile-v3.intra.42.fr/' + window.files.size;
+    const url = 'blob:https://profile-v3.intra.42.fr/' + nextFile++;
     window.files.set(url, blob);
     return url;
   };
@@ -82,6 +83,7 @@ function addDialog(document, { title = 'Mentorship & demo' } = {}) {
   const heading = document.createElement('h4');
   heading.textContent = title;
   const dateLine = document.createElement('p');
+  dateLine.setAttribute('data-event-date', '');
   dateLine.textContent = 'Original date';
   const footer = document.createElement('div');
   footer.className = 'justify-end';
@@ -136,6 +138,8 @@ test('parses API event times and serializes Google Calendar dates as UTC', (t) =
   assert.equal(window.parseEventDate('2026-12-17T14:00:00+01:00').toISOString(), '2026-12-17T13:00:00.000Z');
   assert.equal(window.convertDate('2026-12-17T13:00:00'), '20261217T130000Z');
   assert.equal(window.convertDate('2026-12-17T14:00:00+01:00'), '20261217T130000Z');
+  assert.equal(window.convertDate('2026-12-17T14:00:02.321+0100'), '20261217T130002Z');
+  assert.equal(window.convertDate('2026-12-17T13:00'), '20261217T130000Z');
   assert.equal(window.convertDate(new window.Date('2026-12-17T13:00:00.000Z')), '20261217T130000Z');
   assert.equal(window.convertDate('not a date'), '');
 });
@@ -960,7 +964,7 @@ for (const [browser, vendor] of [['Chrome', 'Google Inc.'], ['Firefox', ''], ['M
   });
 }
 
-test('invalid, missing or non-increasing desktop event times cannot produce a download', async t => {
+test('invalid, missing or non-increasing times disable both desktop exports but keep copy', async t => {
   const dom = createExtensionPage();
   closeExtensionPage(t, dom);
   const { window } = dom;
@@ -968,11 +972,14 @@ test('invalid, missing or non-increasing desktop event times cannot produce a do
   const start = '2026-12-17T17:00:00Z';
   window.addCalendarButton({ id: 84, name: 'Evening', beginAt: start, endAt: '2026-12-17T18:00:00Z' }, dialog);
   assert.ok(footer.querySelector('a[download]'));
-  for (const [beginAt, endAt] of [['invalid', start], [start, undefined], [start, start],
+  for (const [beginAt, endAt] of [['invalid', start], [undefined, start], [start, undefined], [start, start],
+    ['0', start], ['2026-12', start], ['2026-12-17', start], ['2026-02-29T13:00Z', start],
+    ['2026-12-15T24:00:00Z', start], ['2026-12-17T17:00:00.001Z', '2026-12-17T17:00:00.002Z'],
     [start, '2026-12-17T16:00:00Z']]) {
     window.addCalendarButton({ id: 84, name: 'Evening', beginAt, endAt }, dialog);
     await wait(0);
     assert.equal(footer.querySelector('a[download], a[href^="blob:"], a[aria-label="Download .ics"]'), null);
+    assert.equal(footer.querySelector('a[href^="https://calendar.google.com"]'), null);
     assert.equal(window.files.size, 0);
     assert.ok(footer.querySelector('button[aria-label="Copy permalink"]'));
   }
@@ -1436,4 +1443,753 @@ test('refreshes the local day and time when returning to the agenda in a differe
     assert.equal(time.textContent, format.format(new Date(beginAt)), timeZone);
     assert.equal(card.querySelectorAll('.font-bold button').length, 1);
   }
+});
+
+test('legacy detail export uses a single visible event even when other metadata remains mounted', async t => {
+  const dom = createExtensionPage({
+    url: 'https://profile.intra.42.fr/events/2',
+    html: `<section hidden><h4>Previous</h4><small>December 1, 2026 at 06:00 for 1 hour</small>
+        <p class="pb-6 break-words">Archive</p><a href="/events_users">Subscribe</a></section>
+      <aside><h4>News</h4><small>December 3, 2026 at 11:00</small></aside>
+      <section><h4>Talk</h4><small>December 17, 2026 at 5:00 PM</small>
+        <small aria-hidden="true">for 2 hours</small><small>for 1 hour, 30 minutes</small>
+        <p class="pb-6 break-words">Bring notes</p>
+        <div><a href="/events_users">Subscribe</a></div>
+        <div style="display:none"><h4>Other</h4><small>for 3 days</small></div>
+      </section>`
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const link = () => document.querySelector('#calendar-link-42events');
+  await waitFor(link);
+  const params = new URL(link().href).searchParams;
+  assert.equal(params.get('text'), 'Talk');
+  assert.equal(params.get('dates'), '20261217T160000Z/20261217T173000Z');
+  assert.equal(params.get('details'), 'Bring notes');
+
+  // The host can switch event panels without replacing their contents.
+  const [previous, current] = document.querySelectorAll('section');
+  previous.hidden = false;
+  await waitFor(() => !link(), 500);
+  current.hidden = true;
+  await waitFor(link);
+  assert.equal(new URL(link().href).searchParams.get('text'), 'Previous');
+  assert.equal(document.querySelectorAll('#calendar-link-42events').length, 1);
+});
+
+test('legacy detail calendar survives changing or removing the subscription control', async t => {
+  const dom = createExtensionPage({
+    url: 'https://profile-v3.intra.42.fr/exams/1',
+    html: `<article><h4>Exam</h4><small>December 17, 2026 at 09:00 for 1 hour</small>
+      <p class="pb-6 break-words">Bring a card</p><a href="/events_users">Subscribe</a></article>`
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const link = () => document.querySelector('#calendar-link-42events');
+  await waitFor(link);
+  const original = link().href;
+  const control = document.querySelector('a[href="/events_users"]');
+  control.textContent = 'Unsubscribe';
+  control.href = '/events_users/123';
+  await wait(0);
+  assert.equal(link()?.href, original);
+  control.remove();
+  await wait(0);
+  assert.equal(link()?.href, original);
+  document.querySelector('.pb-6').remove();
+  await wait(0);
+  const updated = new URL(link().href).searchParams;
+  assert.equal(updated.get('text'), 'Exam');
+  assert.equal(updated.get('dates'), '20261217T080000Z/20261217T090000Z');
+  assert.equal(updated.get('details'), '');
+  assert.equal(document.querySelectorAll('#calendar-link-42events').length, 1);
+});
+
+test('legacy detail preserves split durations and ignores unrelated metadata', async t => {
+  const dom = createExtensionPage({ url: 'https://profile.intra.42.fr/events/2' });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  for (const [parts, end] of [
+    [['for 1 hour', 'and 30 minutes'], '173000'],
+    [['for', '45 minutes'], '164500'],
+    [['for 1 hour,', '30 minutes'], '173000'],
+    [['Duration: 45 minutes'], '164500'],
+    [['for 1 hour', 'and 5 seconds'], null],
+    [['for 1 hour', 'for 2 hours'], null]
+  ]) {
+    document.body.innerHTML = '<h4>Talk</h4><small>December 17, 2026 at 17:00</small>' +
+      parts.map(part => '<small>' + part + '</small>').join('') +
+      '<small>42 Berlin</small><small>Seats for students only</small><a href="/events_users">Join</a>';
+    await wait(0);
+    const link = document.querySelector('#calendar-link-42events');
+    assert.equal(link && new URL(link.href).searchParams.get('dates'),
+      end && '20261217T160000Z/20261217T' + end + 'Z', parts.join(' / '));
+  }
+});
+
+test('legacy detail keeps the visible description across subscription layouts', async t => {
+  const dom = createExtensionPage({
+    url: 'https://profile.intra.42.fr/events/2',
+    html: '<main><section><header><h4><span hidden>Old</span>Talk</h4>' +
+      '<small>December 17, 2026 at 17:00 for 1 hour<span aria-hidden="true"> and 30 minutes</span></small>' +
+      '<a href="/events_users">Subscribe</a></header>' +
+      '<p class="pb-6 break-words"><span style="display:none">Old</span>Bring notes</p></section>' +
+      '<section id="controls"></section></main>'
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const control = document.querySelector('a');
+  for (const parent of [control.parentElement, document.getElementById('controls'), null]) {
+    if (parent) parent.append(control);
+    else control.remove();
+    await wait(0);
+    const link = document.querySelector('#calendar-link-42events');
+    if (parent) assert.equal(link.nextElementSibling, control);
+    const params = new URL(link.href).searchParams;
+    assert.equal(params.get('text'), 'Talk');
+    assert.equal(params.get('details'), 'Bring notes');
+    assert.equal(params.get('dates'), '20261217T160000Z/20261217T170000Z');
+  }
+});
+
+test('legacy detail refuses to combine separate panels or select one by its remaining subscription', async t => {
+  const dom = createExtensionPage({ url: 'https://profile.intra.42.fr/events/2' });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const date = '<small>December 17, 2026 at 17:00 for 1 hour</small>';
+  for (const html of [
+    '<article data-event-id="1"><h4>Old</h4>' + date + '</article>',
+    '<article data-exam-id="2"><h4>Exam</h4>' + date + '</article>',
+    '<section><h4>Old</h4></section><section>' + date + '</section>',
+    '<article><h4>Old</h4>' + date + '</article><article><h4>New</h4>' + date + '<a href="/events_users">Join</a></article>',
+    '<article><h4>Old</h4>' + date + '</article><article><h4>New</h4><a href="/events_users">Join</a></article>',
+    '<div><h4>Old</h4><small hidden>Old date</small></div><div><h4 hidden>New</h4>' + date + '</div>'
+  ]) {
+    document.body.innerHTML = html;
+    await wait(0);
+    assert.equal(document.querySelector('#calendar-link-42events'), null, html);
+  }
+});
+
+test('legacy location links survive nested changes, row replacement and subscription removal', async t => {
+  const dom = createExtensionPage({
+    url: 'https://profile.intra.42.fr/events/2',
+    html: '<h4>Talk</h4><small>December 17, 2026 at 17:00 for 1 hour</small>' +
+      '<div class="meta"><span>Room 7</span></div><p class="pb-6 break-words">Bring notes</p>' +
+      '<a href="/events_users">Subscribe</a>'
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const location = () => document.querySelector('.meta a')?.pathname;
+  await waitFor(() => document.querySelector('#calendar-link-42events'));
+  document.querySelector('.meta span').firstChild.data = 'https://example.org/first';
+  await waitFor(() => location() === '/first');
+  document.querySelector('.meta').outerHTML = '<div class="meta">https://example.org/second</div>';
+  await waitFor(() => location() === '/second');
+  document.querySelector('[href="/events_users"]').remove();
+  await wait(0);
+  document.querySelector('.meta').textContent = 'https://example.org/third';
+  await waitFor(() => location() === '/third');
+  assert.equal(document.querySelectorAll('#calendar-link-42events').length, 1);
+});
+
+test('legacy parser handles AM/PM and complete day, hour and minute durations', t => {
+  const dom = createExtensionPage();
+  closeExtensionPage(t, dom);
+  const parse = dom.window.parseDateAndDuration;
+  for (const [clock, utc, duration, minutes] of [
+    ['12:00 AM', '2026-12-16T23:00:00.000Z', 'for 2 days', 2880],
+    ['12:00 pm', '2026-12-17T11:00:00.000Z', 'for 1 hour, 30 minutes', 90],
+    ['5:00 PM', '2026-12-17T16:00:00.000Z', 'for about 1 day, 2 hours and 3 minutes', 1563]
+  ]) {
+    const times = parse('December 17, 2026 at ' + clock, duration);
+    assert.equal(times.startDate.toISOString(), utc);
+    assert.equal((times.endDate - times.startDate) / 60000, minutes);
+  }
+});
+
+test('legacy parser refuses impossible or ambiguous wall times and incomplete duration parses', t => {
+  const dom = createExtensionPage();
+  closeExtensionPage(t, dom);
+  const parse = dom.window.parseDateAndDuration;
+  for (const date of [
+    'February 31, 2026 at 10:00', 'March 29, 2026 at 02:30', 'October 25, 2026 at 02:30',
+    'August 20, 2026 at 24:00', 'August 20, 2026 at 13:15 PM', 'August 20, 2026 at 09:60'
+  ]) assert.equal(parse(date, 'for 1 hour'), null, date);
+  for (const duration of ['for 2 weeks', 'for 1 hour and a half', 'for 30 minutes 5 seconds', 'for 0 minutes']) {
+    assert.equal(parse('December 17, 2026 at 17:00', duration), null, duration);
+  }
+});
+
+function exam(id, overrides = {}) {
+  return {
+    id, kind: 'exam', name: 'Student Exam', location: 'Room ' + id,
+    beginAt: `2026-12-1${id + 6}T13:00:00Z`, endAt: `2026-12-1${id + 6}T15:00:00Z`, ...overrides
+  };
+}
+
+function examCard(document, event) {
+  const card = document.createElement('div');
+  card.className = 'clear-both';
+  card.innerHTML = '<div class="w-20 pt-2 pb-4 flex-shrink-0"><span class="day">17</span></div>' +
+    '<span class="absolute uppercase"></span><button aria-haspopup="dialog">Student Exam</button>';
+  card.__reactFiber$test = eventProps(event);
+  document.body.append(card);
+  return card;
+}
+
+test('reused React host node follows both committed branches for the card, URL, Google and ICS', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, files } = dom.window;
+  const card = examCard(document, exam(1));
+  const first = card.__reactFiber$test;
+  const second = eventProps(exam(2));
+  const root = {};
+  first.alternate = second;
+  second.alternate = first;
+  first.return = { stateNode: root, child: first };
+  second.return = { stateNode: root, child: second };
+  first.return.alternate = second.return;
+  second.return.alternate = first.return;
+
+  for (const [id, branch, expected] of [[1, first, 'D-1'], [2, second, '18'], [1, first, 'D-1']]) {
+    root.current = branch.return;
+    card.querySelector('.day').textContent = String(16 + id);
+    await waitFor(() => card.querySelector('.day button')?.textContent === expected);
+    card.querySelector('[aria-haspopup]').click();
+    const { dialog, heading, footer } = addDialog(document, { title: 'Student Exam' });
+    await waitFor(() => footer.querySelector('a[download]'));
+    assert.equal(heading.querySelector('a').pathname, '/exams/' + id);
+    const { google, download } = assertDesktopExam(footer);
+    assert.equal(google.get('location'), 'Room ' + id);
+    assert.equal(google.get('dates'), `2026121${id + 6}T130000Z/2026121${id + 6}T150000Z`);
+    assert.ok((await files.get(download.href).text()).includes('LOCATION:Room ' + id + '\r\n'));
+    dialog.remove();
+    await wait(0);
+    assert.equal(files.size, 0);
+  }
+  root.current = null;
+  card.querySelector('[aria-haspopup]').textContent = 'New render';
+  await wait(0);
+  assert.equal(card.querySelector('.font-bold'), null);
+});
+
+function assertDesktopExam(footer) {
+  const link = footer.querySelector('a[aria-label="Add to Google Calendar"]');
+  const download = footer.querySelector('a[download]');
+  assert.ok(link && download);
+  return { google: new URL(link.href).searchParams, download };
+}
+
+test('a late same-title response cannot reuse the selected exam actions in the same dialog', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, files, location } = dom.window;
+  examCard(document, exam(1)).querySelector('[aria-haspopup]').click();
+  examCard(document, exam(2)).querySelector('[aria-haspopup]').click();
+  const { dialog, footer } = addDialog(document, { title: 'Student Exam' });
+  footer.insertAdjacentHTML('beforebegin', '<p class="location">Room 2</p>');
+  await waitFor(() => footer.querySelector('a[download]'));
+  assert.equal(assertDesktopExam(footer).google.get('location'), 'Room 2');
+  assert.equal(location.pathname, '/exams/2');
+
+  dialog.innerHTML = '<h4>Student Exam</h4><p class="location">Room 1</p>' +
+    '<div class="justify-end"><button>Close</button></div>';
+  await wait(0);
+  assert.ok(!dialog.querySelector('.event-actions-42events, h4 a, .event-alternate-42events'));
+  assert.equal(dialog.querySelector('button').textContent, 'Close');
+  assert.equal(files.size, 0);
+  assert.equal(location.pathname, '/');
+});
+
+test('a replacement trigger on the same card keeps an open exam in sync after rescheduling', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, files } = dom.window;
+  const card = examCard(document, exam(1));
+  const trigger = card.querySelector('[aria-haspopup]');
+  trigger.click();
+  const { dialog, footer, dateLine } = addDialog(document, { title: 'Student Exam' });
+  dialog.dataset.examId = '1';
+  await waitFor(() => footer.querySelector('a[download]'));
+  const oldFile = footer.querySelector('a[download]').href;
+  const oldRange = dateLine.textContent;
+
+  card.__reactFiber$test = eventProps(exam(1, { location: 'Studio', beginAt: '2026-12-17T14:00:00Z' }));
+  trigger.replaceWith(trigger.cloneNode(true));
+  await wait(0);
+  const { google, download } = assertDesktopExam(footer);
+  assert.equal(google.get('location'), 'Studio');
+  assert.equal(google.get('dates'), '20261217T140000Z/20261217T150000Z');
+  assert.notEqual(dateLine.textContent, oldRange);
+  assert.ok((await files.get(download.href).text()).includes('DTSTART:20261217T140000Z'));
+  assert.ok(!files.has(oldFile));
+  assert.equal(files.size, 1);
+});
+
+test('a changed exam ID invalidates old exports even while the dialog has no heading', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, files, location } = dom.window;
+  examCard(document, exam(1)).querySelector('[aria-haspopup]').click();
+  const { dialog, heading, footer } = addDialog(document, { title: 'Student Exam' });
+  dialog.dataset.examId = '1';
+  await waitFor(() => footer.querySelector('a[download]'));
+  assert.equal(location.pathname, '/exams/1');
+  heading.remove();
+  dialog.dataset.examId = '2';
+  await wait(0);
+  assert.ok(!dialog.querySelector('.event-actions-42events, .event-alternate-42events'));
+  assert.equal(files.size, 0);
+  assert.equal(location.pathname, '/');
+});
+
+test('overlapping same-title requests wait for independent evidence of the selected exam', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, location } = dom.window;
+  const first = examCard(document, exam(1));
+  const second = examCard(document, exam(2));
+  first.querySelector('[aria-haspopup]').click();
+  second.querySelector('[aria-haspopup]').click();
+  const late = addDialog(document, { title: 'Student Exam' });
+  await wait(160);
+  assert.equal(late.footer.querySelector('a'), null);
+  assert.equal(location.pathname, '/');
+  late.dialog.dataset.examId = '1';
+  const selected = addDialog(document, { title: 'Student Exam' });
+  const room = document.createElement('p');
+  room.textContent = 'Room 2';
+  selected.footer.before(room);
+  await waitFor(() => selected.footer.querySelector('a[download]'));
+  assert.equal(location.pathname, '/exams/2');
+  assert.equal(late.footer.querySelector('a'), null);
+  assert.equal(assertDesktopExam(selected.footer).google.get('location'), 'Room 2');
+});
+
+test('missing date field preserves notices, Close and Subscribe through dialog updates', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, files, location } = dom.window;
+  examCard(document, exam(1)).querySelector('[aria-haspopup]').click();
+  const { dialog, heading, dateLine, footer } = addDialog(document, { title: 'Student Exam' });
+  dateLine.remove();
+  footer.innerHTML = '<button>Close</button><button>Subscribe</button>';
+  const [close, join] = footer.children;
+  let joined = false;
+  join.onclick = () => { joined = true; };
+  await waitFor(() => footer.querySelector('a[download]'));
+  const original = footer.querySelector('a[download]');
+  const range = dialog.querySelector('strong button');
+  range.click();
+  const alternate = range.textContent;
+  join.click();
+  assert.ok(joined && close.isConnected);
+  await wait(0);
+  assert.equal(dialog.querySelector('strong button'), range);
+  assert.equal(range.textContent, alternate);
+  assert.equal(footer.querySelector('a[download]'), original);
+
+  heading.textContent = 'Student Exam';
+  const notice = document.createElement('p');
+  notice.textContent = 'Do not forget your ID';
+  dialog.querySelector('.event-time-42events').replaceWith(notice);
+  footer.replaceChildren(close, join);
+  await waitFor(() => footer.querySelector('a[download]'));
+  assert.equal(notice.textContent, 'Do not forget your ID');
+  assert.equal(heading.querySelector('a').pathname, '/exams/1');
+  assert.equal(dialog.querySelectorAll('strong button').length, 1);
+  assert.equal(dialog.querySelectorAll('.event-actions-42events').length, 1);
+  assert.equal(files.size, 1);
+  assert.ok(!files.has(original.href));
+  dialog.dataset.examId = '2';
+  await waitFor(() => !footer.querySelector('a[download]'));
+  assert.equal(files.size, 0);
+  assert.equal(heading.querySelector('a'), null);
+  assert.equal(location.pathname, '/');
+  assert.ok(close.isConnected && join.isConnected && notice.isConnected);
+});
+
+test('bad IDs never create history entries, copy actions or calendar links', async t => {
+  const dom = createExtensionPage();
+  closeExtensionPage(t, dom);
+  const { addCalendarButton, document, location, files } = dom.window;
+  const { dialog, heading, footer } = addDialog(document, { title: 'Student Exam' });
+  for (const id of [null, undefined, ' ', 'undefined', 0, NaN, -1, '-1', '../123']) {
+    addCalendarButton(exam(1, { id }), dialog);
+    assert.equal(heading.querySelector('a'), null);
+    assert.equal(footer.children.length, 0);
+    assert.equal(location.pathname, '/');
+    assert.equal(files.size, 0);
+  }
+});
+
+for (const touch of [false, true]) {
+  test(`Safari keeps up with agenda edits under a temporary URL (touch=${touch})`, async t => {
+    const dom = createExtensionPage({
+      touch, source: extensionSource, vendor: 'Apple Computer, Inc.',
+      url: 'https://profile-v3.intra.42.fr/?tab=agenda#today'
+    });
+    closeExtensionPage(t, dom);
+    const { document, location } = dom.window;
+    const original = location.href;
+    const card = examCard(document, exam(1));
+    card.querySelector('[aria-haspopup]').click();
+    const { dialog, footer } = addDialog(document, { title: 'Student Exam' });
+    await waitFor(() => footer.querySelector('.event-actions-42events'));
+    assert.equal(location.pathname, '/exams/1');
+    card.querySelector('.w-20').innerHTML = '<span class="day">17</span>';
+    card.querySelector('.absolute').textContent = 'Registered';
+    await wait(0);
+    dialog.hidden = true;
+    await wait(0);
+    assert.equal(location.href, original);
+    assert.equal(card.querySelectorAll('.w-20 button').length, 2);
+    assert.equal(card.querySelector('.absolute').textContent, '✅ Registered');
+  });
+}
+
+test('Safari still owns the agenda entry after following a fragment and going Back', async t => {
+  const url = 'https://profile-v3.intra.42.fr/?tab=agenda#today';
+  const dom = createExtensionPage({ url, touch: true, source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, history, location } = dom.window;
+  history.replaceState({ tab: 'agenda' }, '', url);
+  const card = examCard(document, exam(1));
+  card.querySelector('[aria-haspopup]').click();
+  const { dialog, footer } = addDialog(document, { title: 'Student Exam' });
+  await waitFor(() => footer.querySelector('.event-actions-42events'));
+  const temporary = location.href;
+  assert.deepEqual(history.state, { tab: 'agenda' });
+  location.hash = 'sample';
+  await wait(20);
+  history.back();
+  await waitFor(() => location.href === temporary);
+  dialog.remove();
+  await wait(0);
+  assert.equal(location.href, url);
+  assert.deepEqual(history.state, { tab: 'agenda' });
+  card.querySelector('.w-20').innerHTML = '<span class="day">17</span>';
+  await waitFor(() => card.querySelectorAll('.w-20 button').length === 2);
+});
+
+test('a Safari retry leaves a new same-URL entry untouched and restores on Back', async t => {
+  const dom = createExtensionPage({ vendor: 'Apple Computer, Inc.', source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, history, location } = dom.window;
+  examCard(document, exam(1)).querySelector('[aria-haspopup]').click();
+  const { dialog, footer } = addDialog(document, { title: 'Student Exam' });
+  await waitFor(() => footer.querySelector('a[download]'));
+  const replace = history.replaceState.bind(history);
+  history.replaceState = () => { throw new dom.window.DOMException('Rate limit', 'SecurityError'); };
+  dialog.remove();
+  await wait(0);
+  history.replaceState = replace;
+  history.pushState(null, '', '/exams/1');
+  dom.window.dispatchEvent(new dom.window.PopStateEvent('popstate'));
+  await wait(150);
+  assert.equal(location.pathname, '/exams/1');
+  assert.equal(history.state, null);
+  history.back();
+  await waitFor(() => location.pathname === '/');
+  assert.equal(history.state, null);
+});
+
+test('Safari respects a real same-URL replacement while the agenda dialog closes', async t => {
+  const dom = createExtensionPage({ vendor: 'Apple Computer, Inc.', source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, history, location } = dom.window;
+  examCard(document, exam(1)).querySelector('[aria-haspopup]').click();
+  const { dialog, footer } = addDialog(document, { title: 'Student Exam' });
+  await waitFor(() => footer.querySelector('a[download]'));
+  history.replaceState({ page: 'detail' }, '', '/exams/1');
+  dialog.remove();
+  await wait(0);
+  assert.equal(location.pathname, '/exams/1');
+  assert.deepEqual(history.state, { page: 'detail' });
+});
+
+test('failed Safari restore cannot disable later actions or overwrite a later navigation', async t => {
+  const dom = createExtensionPage({ vendor: 'Apple Computer, Inc.', source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, history, location } = dom.window;
+  const first = examCard(document, exam(1));
+  first.querySelector('[aria-haspopup]').click();
+  const shown = addDialog(document, { title: 'Student Exam' });
+  await waitFor(() => shown.footer.querySelector('a[download]'));
+  const replace = history.replaceState.bind(history);
+  let blocked = true;
+  history.replaceState = (...args) => {
+    if (blocked) throw new dom.window.DOMException('Rate limit', 'SecurityError');
+    return replace(...args);
+  };
+  shown.dialog.remove();
+  await wait(0);
+  assert.equal(location.pathname, '/exams/1');
+  const second = examCard(document, exam(2));
+  second.querySelector('[aria-haspopup]').click();
+  const next = addDialog(document, { title: 'Student Exam' });
+  await waitFor(() => next.footer.querySelector('a[download]'));
+  assert.equal(next.heading.querySelector('a').pathname, '/exams/2');
+  history.pushState({ actual: true }, '', '/other');
+  blocked = false;
+  next.dialog.remove();
+  await wait(650);
+  assert.equal(location.pathname, '/other');
+  assert.equal(history.state.actual, true);
+});
+
+test('one visible agenda timer counts through a short DST day and stops after the last removal', async t => {
+  let now = '2027-03-27T23:00:00Z'; // March 28, midnight CET
+  const timers = new Map();
+  let next = 0;
+  const dom = createExtensionPage({ source: extensionSource, beforeLoad(w) {
+    w.Date = class extends w.Date {
+      constructor(...args) { super(...(args.length ? args : [now])); }
+      static now() { return Date.parse(now); }
+    };
+    w.setTimeout = (fn, delay) => { timers.set(++next, {fn, delay}); return next; };
+    w.clearTimeout = id => timers.delete(id);
+  } });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  await wait(0);
+  assert.equal(timers.size, 0);
+  const first = examCard(document, exam(1, { beginAt: '2027-03-29T13:00:00Z' }));
+  const second = examCard(document, exam(2));
+  await wait(0);
+  assert.equal(timers.size, 1);
+  assert.equal(first.querySelector('.day').textContent, 'D-1');
+  const timer = [...timers.values()][0];
+  assert.equal(timer.delay, 23 * 3600000);
+  now = '2027-03-28T22:00:00Z';
+  timer.fn();
+  await wait(0);
+  assert.equal(first.querySelector('.day').textContent, 'Today');
+  assert.equal(timers.size, 1);
+  first.remove();
+  second.remove();
+  await wait(0);
+  assert.equal(timers.size, 0);
+});
+
+test('incomplete card reuse removes stale controls and later accepts a valid start again', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const card = examCard(document, exam(1));
+  const column = card.querySelector('.w-20');
+  column.insertAdjacentHTML('beforeend', '<span class="weekday"></span><span class="month"></span>');
+  await waitFor(() => card.querySelector('.font-bold button'));
+  assert.ok(column.querySelector('.month').textContent);
+  card.__reactFiber$test = eventProps(exam(2, { beginAt: null }));
+  card.querySelector('[aria-haspopup]').textContent = 'Another exam';
+  await wait(0);
+  assert.equal(card.querySelector('.font-bold'), null);
+  assert.equal(card.querySelector('.day button'), null);
+  assert.equal(column.textContent, '');
+  card.__reactFiber$test = eventProps(exam(2));
+  card.querySelector('[aria-haspopup]').textContent = 'Ready';
+  await waitFor(() => card.querySelector('.day button')?.textContent === '18');
+  assert.equal(card.querySelectorAll('.font-bold').length, 1);
+  assert.ok(column.querySelector('.month').textContent);
+});
+
+test('unrelated DOM mutations skip text walks and hidden dialogs stay intact until shown', async t => {
+  const dom = createExtensionPage({
+    source: extensionSource,
+    html: '<aside>0</aside><div class="border-b-2 border-legacy-main"><p>Notice</p></div>' +
+      '<div role="dialog">Visible</div><div hidden><div role="dialog">https://example.org/hidden</div></div>'
+  });
+  closeExtensionPage(t, dom);
+  const { document, NodeFilter } = dom.window;
+  await wait(0);
+  const wrapper = document.querySelector('[hidden]');
+  assert.equal(wrapper.querySelector('a'), null);
+  const walks = [];
+  const original = document.createTreeWalker.bind(document);
+  document.createTreeWalker = (root, kind, filter) => {
+    if (kind === NodeFilter.SHOW_TEXT) walks.push(root);
+    return original(root, kind, filter);
+  };
+  const counter = document.querySelector('aside').firstChild;
+  for (let i = 1; i <= 5; i++) {
+    counter.data = String(i);
+    await wait(0);
+  }
+  assert.equal(walks.length, 0);
+  wrapper.hidden = false;
+  await waitFor(() => wrapper.querySelector('a'));
+  assert.ok(walks.every(root => wrapper.contains(root)));
+  const notice = document.querySelector('.border-b-2 p');
+  notice.firstChild.data = 'Updated https://example.org/news';
+  await waitFor(() => notice.querySelector('a')?.pathname === '/news');
+});
+
+test('local weekday, month and open dialog stay in sync when a trip crosses New Year', async t => {
+  const prior = process.env.TZ;
+  t.after(() => {
+    if (prior === undefined) delete process.env.TZ;
+    else process.env.TZ = prior;
+  });
+  process.env.TZ = 'Europe/Berlin';
+  const dom = createExtensionPage({ source: extensionSource, vendor: 'Apple Computer, Inc.' });
+  closeExtensionPage(t, dom);
+  const { document, Event } = dom.window;
+  const event = exam(1, { beginAt: '2026-12-31T21:00:00Z', endAt: '2026-12-31T21:45:00Z' });
+  const card = examCard(document, event);
+  const column = card.querySelector('.w-20');
+  column.innerHTML = '<span class="weekday">Thu</span><span class="day">31</span><span class="month">December</span>';
+  card.querySelector('[aria-haspopup]').click();
+  const { dateLine, footer } = addDialog(document, { title: event.name });
+  await waitFor(() => dateLine.querySelector('strong button'));
+  const actions = footer.firstElementChild;
+  for (const zone of ['Europe/Berlin', 'Asia/Seoul']) {
+    process.env.TZ = zone;
+    document.dispatchEvent(new Event('visibilitychange'));
+    const date = new Date(event.beginAt);
+    const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    assert.equal(column.querySelector('.weekday').textContent, date.toLocaleDateString(undefined, { weekday: 'short' }));
+    assert.equal(column.querySelector('.month').textContent, date.toLocaleDateString(undefined, { month: 'long' }));
+    assert.equal(column.querySelector('.day').textContent, String(date.getDate()));
+    assert.equal(column.querySelector('.font-bold').textContent, time);
+    assert.ok(dateLine.textContent.includes(time));
+    assert.equal(footer.firstElementChild, actions);
+  }
+});
+
+test('same exam rescheduled with its sheet open replaces old actions and revokes stale calendar files', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, files } = dom.window;
+  const event = exam(1);
+  const card = examCard(document, event);
+  card.querySelector('[aria-haspopup]').click();
+  const { footer, dateLine } = addDialog(document, { title: event.name });
+  await waitFor(() => footer.querySelector('a[download]'));
+  const earlier = footer.querySelector('a[download]').href;
+  const oldRange = dateLine.textContent;
+  Object.assign(event, { location: 'Studio', beginAt: '2026-12-17T14:00:00Z' });
+  card.querySelector('[aria-haspopup]').textContent = 'New start';
+  await waitFor(() => dateLine.textContent !== oldRange);
+  const { google, download } = assertDesktopExam(footer);
+  assert.equal(google.get('location'), 'Studio');
+  assert.equal(google.get('dates'), '20261217T140000Z/20261217T150000Z');
+  assert.ok((await files.get(download.href).text()).includes('DTSTART:20261217T140000Z'));
+  assert.ok(!files.has(earlier));
+  assert.equal(files.size, 1);
+});
+
+test('a temporary history failure is retried and an invalid mobile interval keeps only Copy', async t => {
+  const dom = createExtensionPage({ touch: true, source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, history, location } = dom.window;
+  const card = examCard(document, exam(1, { endAt: null }));
+  card.querySelector('[aria-haspopup]').click();
+  const { dialog, footer } = addDialog(document, { title: 'Student Exam' });
+  await waitFor(() => footer.querySelector('[role="group"]'));
+  assert.ok(footer.querySelector('button[aria-label="Copy permalink"]'));
+  assert.equal(footer.querySelector('a'), null);
+  const original = history.replaceState.bind(history);
+  let calls = 0;
+  history.replaceState = (...args) => {
+    if (++calls === 1) throw new dom.window.DOMException('Rate limit', 'SecurityError');
+    return original(...args);
+  };
+  dialog.remove();
+  await waitFor(() => location.pathname === '/');
+  assert.equal(calls, 2);
+});
+
+test('a date column reused for controls and a button next to the heading keep their original events', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const card = examCard(document, exam(1));
+  const day = card.querySelector('.day');
+  await waitFor(() => day.querySelector('button'));
+  const details = document.createElement('button');
+  details.textContent = '17';
+  let clicks = 0;
+  details.onclick = () => clicks++;
+  day.replaceChildren(details);
+  const month = document.createElement('button');
+  month.className = 'month';
+  month.textContent = 'Show month';
+  day.after(month);
+  await wait(0);
+  assert.equal(day.firstElementChild, details);
+  assert.equal(month.textContent, 'Show month');
+  details.click();
+  card.querySelector('[aria-haspopup]').click();
+  const { dateLine, footer } = addDialog(document, { title: 'Student Exam' });
+  const button = document.createElement('button');
+  button.className = 'range';
+  button.textContent = 'Choose a time';
+  button.onclick = () => clicks++;
+  dateLine.replaceWith(button);
+  await waitFor(() => footer.querySelector('a[download]'));
+  assert.equal(button.textContent, 'Choose a time');
+  button.click();
+  const extra = document.createElement('button');
+  extra.onclick = () => clicks++;
+  const dialog = footer.closest('[role="dialog"]');
+  dialog.querySelector('.event-time-42events p').append(extra);
+  await wait(0);
+  assert.ok(extra.isConnected);
+  assert.equal(dialog.querySelectorAll('.event-time-42events').length, 1);
+  extra.click();
+  assert.equal(clicks, 3);
+});
+
+test('same-ID loading and partial footer updates restore all controls exactly once', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document, files, location } = dom.window;
+  examCard(document, exam(1)).querySelector('[aria-haspopup]').click();
+  const { dialog, heading, footer } = addDialog(document, { title: 'Student Exam' });
+  dialog.dataset.examId = '1';
+  await waitFor(() => footer.querySelector('a[download]'));
+  heading.remove();
+  await wait(0);
+  assert.equal(files.size, 0);
+  assert.equal(footer.querySelector('.event-actions-42events'), null);
+  dialog.prepend(heading);
+  await waitFor(() => footer.querySelector('a[download]'));
+  footer.querySelector('a[download]').remove();
+  await wait(0);
+  assert.equal(location.pathname, '/exams/1');
+  assert.equal(assertDesktopExam(footer).google.get('location'), 'Room 1');
+  assert.equal(footer.querySelectorAll('.event-actions-42events').length, 1);
+  assert.equal(files.size, 1);
+});
+
+test('context-only changes are rechecked on open and before a calendar export', async t => {
+  const dom = createExtensionPage({ source: extensionSource });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const event = exam(1);
+  const card = examCard(document, event);
+  await waitFor(() => card.querySelector('.font-bold button'));
+  const oldTime = card.querySelector('.font-bold').textContent;
+  event.beginAt = '2026-12-17T14:00:00Z';
+  card.querySelector('[aria-haspopup]').click();
+  assert.notEqual(card.querySelector('.font-bold').textContent, oldTime);
+  const { footer } = addDialog(document, { title: event.name });
+  await waitFor(() => footer.querySelector('a[download]'));
+  const beforeExport = card.querySelector('.font-bold').textContent;
+  const dates = [];
+  footer.addEventListener('click', e => {
+    e.preventDefault();
+    dates.push(new URL(e.target.href).searchParams.get('dates'));
+  });
+  event.beginAt = '2026-12-17T14:30:00Z';
+  footer.querySelector('a[aria-label="Add to Google Calendar"]').click();
+  assert.deepEqual(dates, ['20261217T143000Z/20261217T150000Z']);
+  assert.notEqual(card.querySelector('.font-bold').textContent, beforeExport);
+  event.id = 2;
+  footer.querySelector('a[aria-label="Add to Google Calendar"]').click();
+  assert.equal(dates.length, 1);
+  assert.equal(footer.querySelector('a'), null);
 });
