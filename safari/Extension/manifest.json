@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "42 Events",
   "description": "See 42 Intra events in your time zone, copy links and prepare calendar entries.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "icons": {
     "128": "icon.png"
   },
