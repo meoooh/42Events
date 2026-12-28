@@ -22,7 +22,39 @@ The demo in the app uses the system calendar editor (EventKitUI) for sample even
 
 ## Safari on Mac
 
-On macOS 14 or later, open **42 Events** and choose **Safari Settings…**. Enable **42 Events** under **Extensions** and allow access to the two Intra profile sites. Sign in and reload your profile. Dates and times work as described below. The title opens a new tab. Standalone event and exam pages stay unchanged.
+Requires macOS 14 or later. Choose one installation method. If you already have the app, skip to [Turn it on in Safari](#turn-it-on-in-safari).
+
+### Download the Mac app
+
+1. [Download 42 Events for Mac](https://github.com/meoooh/42Events/releases/download/safari-v1.0.0/42-Events-1.0.0-macOS.zip).
+2. Open **Downloads** and double-click the ZIP file if it hasn't already opened.
+3. Drag **42 Events** into **Applications**.
+
+### Install with Homebrew
+
+Paste these commands into Terminal. The first adds this repository to [Homebrew](https://brew.sh/). The second trusts only the 42 Events installer.
+
+```sh
+brew tap meoooh/42events https://github.com/meoooh/42Events
+brew trust --cask meoooh/42events/42-events
+brew install --cask 42-events
+```
+
+To update later, run `brew upgrade --cask 42-events`. To uninstall, run `brew uninstall --cask 42-events`.
+
+### Turn it on in Safari
+
+1. Open **42 Events** from **Applications** and click **Safari Settings…**.
+2. In Safari, click **Extensions** and check the box next to **42 Events**.
+3. Open [your 42 Intra profile](https://profile-v3.intra.42.fr/) in Safari and sign in.
+4. When Safari asks, allow access to `profile-v3.intra.42.fr` and `profile.intra.42.fr`.
+5. Press **⌘R** to reload your profile. You should now see a start time on each event in your agenda.
+
+**Try it out**
+
+- Click a date to switch between the day number and a countdown, like `5` and `D-8`.
+- Click a time to switch between 12-hour and 24-hour clocks.
+- Open an event to copy its link or add it to Google Calendar. Click the title to open the original event page in a new tab. The extension leaves that page unchanged.
 
 ## Chrome and Firefox on desktop
 
@@ -67,7 +99,6 @@ python3 scripts/package_firefox.py
 
 - [ ] Brave support
 - [ ] Downloadable iCalendar files on desktop
-- [ ] Support for the [events list](https://profile.intra.42.fr/events)
 
 ## Privacy and support
 
