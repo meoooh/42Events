@@ -1319,3 +1319,54 @@ for (const [platform, device] of [
     }
   });
 }
+
+test('restores interactive date labels when the page re-renders the same agenda entry', async t => {
+  for (const touch of [false, true]) {
+    const dom = createExtensionPage({
+      touch,
+      html: '<!doctype html><div class="clear-both"><div class="w-20 pt-2 pb-4 flex-shrink-0"><span class="day">17</span></div><strong>Event</strong></div>'
+    });
+    closeExtensionPage(t, dom);
+    const card = dom.window.document.querySelector('.clear-both');
+    card.__reactFiber$test = eventProps({ id: 84, name: 'Evening', beginAt: '2026-12-17T17:00:00Z' });
+    const day = card.querySelector('.day');
+    await waitFor(() => day.querySelector('button'));
+    day.querySelector('button').click();
+    assert.equal(day.textContent, '17');
+    card.querySelector('strong').textContent = 'Same event refreshed';
+    await wait(0);
+    assert.equal(day.textContent, '17', 'unrelated render preserves selected format');
+    const time = card.querySelector('.font-bold button');
+    // React can write the original day into the same node, not replace the card.
+    day.textContent = '17';
+    await wait(0);
+    assert.ok(day.querySelector('button'), 'day remains clickable after in-place refresh');
+    assert.equal(day.textContent, 'D-1');
+    assert.equal(card.querySelector('.font-bold button'), time, 'unchanged time control is retained');
+    assert.equal(card.querySelectorAll('.font-bold').length, 1);
+    day.querySelector('button').click();
+    assert.equal(day.textContent, '17');
+    assert.equal(card.querySelectorAll('.day button').length, 1);
+
+    // Replacing only the date node also repairs the day without resetting time.
+    const replacement = day.cloneNode(false);
+    replacement.textContent = '17';
+    day.replaceWith(replacement);
+    await wait(0);
+    assert.ok(replacement.querySelector('button'));
+    assert.equal(replacement.textContent, 'D-1');
+    assert.equal(card.querySelector('.font-bold button'), time);
+
+    // If the page subsequently refreshes the time column, keep the already
+    // selected date representation and restore a single time control.
+    replacement.querySelector('button').click();
+    const dayButton = replacement.querySelector('button');
+    time.parentElement.textContent = 'Original time';
+    await wait(0);
+    assert.ok(card.querySelector('.font-bold button'));
+    assert.notEqual(card.querySelector('.font-bold button'), time);
+    assert.equal(replacement.querySelector('button'), dayButton);
+    assert.equal(replacement.textContent, '17');
+    assert.equal(card.querySelectorAll('.font-bold').length, 1);
+  }
+});

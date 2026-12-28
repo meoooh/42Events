@@ -186,7 +186,7 @@ function setAlternateLabel(label, primary, alternate) {
   label.removeAttribute('title');
   if (!alternate || label.closest('button, a, [role="button"]')) {
     label.textContent = primary;
-    return;
+    return () => label.childElementCount === 0 && label.textContent === primary;
   }
 
   const button = document.createElement('button');
@@ -211,6 +211,7 @@ function setAlternateLabel(label, primary, alternate) {
     render();
   });
   label.replaceChildren(button);
+  return () => label.childNodes.length === 1 && label.firstChild === button;
 }
 
 /** Emphasize the start/end times in the existing dialog date line. */
@@ -701,21 +702,30 @@ function enhanceCard(card) {
   const day = Array.from(column.children)
     .find(child => child === previous?.day || /^\d{1,2}$/.test(child.textContent.trim()));
   const countdown = daysUntilLocalEventDate(begin);
-  if (previous?.start === begin.getTime() && previous.countdown === countdown &&
-      previous.day === day && previous.time.parentElement === column) return;
+  const sameStart = previous?.start === begin.getTime();
+  const dayUnchanged = sameStart && previous.countdown === countdown &&
+    previous.day === day && (!day || previous.dayIntact());
+  const timeUnchanged = sameStart && previous.time.parentElement === column && previous.timeIntact();
+  if (dayUnchanged && timeUnchanged) return;
 
-  if (day) {
+  // React can restore text inside the same column without changing event data.
+  // Check that our actual controls survived, but do not reset an intact toggle.
+  let dayIntact = previous?.dayIntact;
+  if (day && !dayUnchanged) {
     const relative = relativeEventDayLabel(begin);
     const number = String(begin.getDate());
-    setAlternateLabel(day, relative ?? number, relative ? number : laterEventCountdown(begin));
+    dayIntact = setAlternateLabel(day, relative ?? number, relative ? number : laterEventCountdown(begin));
   }
 
-  const { time, alternate } = eventTimeFormatters();
   const label = previous?.time ?? document.createElement('div');
-  label.className = 'font-bold';
-  setAlternateLabel(label, time.format(begin), alternate.format(begin));
-  if (label.parentElement !== column) column.append(label);
-  renderedColumns.set(column, { start: begin.getTime(), countdown, day, time: label });
+  let timeIntact = previous?.timeIntact;
+  if (!timeUnchanged) {
+    const { time, alternate } = eventTimeFormatters();
+    label.className = 'font-bold';
+    timeIntact = setAlternateLabel(label, time.format(begin), alternate.format(begin));
+    if (label.parentElement !== column) column.append(label);
+  }
+  renderedColumns.set(column, { start: begin.getTime(), countdown, day, time: label, dayIntact, timeIntact });
 }
 
 // Capture before the page opens the dialog, even if a mobile layout wraps the
