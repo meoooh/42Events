@@ -442,3 +442,81 @@ test('nested clicks on agenda buttons use the same event data as a direct button
   assert.equal(calendar.searchParams.get('dates'), '20261217T130000Z/20261217T143000Z');
   assert.equal(calendar.searchParams.get('text'), 'Workshop');
 });
+
+test('enhances event cards inserted after the initial agenda render without duplicating existing actions', async (t) => {
+  const dom = createExtensionPage({ html: '<!doctype html><div class="App"><main></main></div>' });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const app = document.querySelector('.App');
+  app.__reactEventContext = {};
+  const agenda = app.querySelector('main');
+  function addCard(id, name) {
+    const event = {
+      id, kind: 'event', name,
+      beginAt: '2026-12-17T13:00:00', endAt: '2026-12-17T14:30:00',
+      description: 'Bring notes.', location: 'Room 4C'
+    };
+    const card = document.createElement('div');
+    card.className = 'clear-both';
+    card.innerHTML = `<div class="w-20 pt-2 pb-4 flex-shrink-0"><span>17</span></div>
+      <div class="absolute uppercase">registered</div>
+      <div class="open-container"><div><button class="text-white" aria-haspopup="dialog">See More</button></div></div>`;
+    card.__reactEventContext = eventProps(event);
+    card.querySelector('.open-container').__reactEventContext = eventProps(event);
+    agenda.append(card);
+    return card;
+  }
+  const first = addCard('42', 'First event');
+  await waitFor(() => first.querySelector('.font-bold'));
+  const second = addCard('43', 'Later event');
+  await waitFor(() => second.querySelector('.font-bold'));
+  assert.equal(first.querySelectorAll('.font-bold').length, 1);
+  assert.equal(second.querySelectorAll('.font-bold').length, 1);
+  assert.equal(second.querySelector('.absolute').textContent, '✅ registered');
+
+  second.querySelector('button').click();
+  const { heading, footer } = addDialog(document);
+  await waitFor(() => footer.querySelector('a[aria-label="Add to Google Calendar"]'));
+  assert.equal(heading.querySelector('.event-permalink-42events').href,
+    'https://profile.intra.42.fr/events/43');
+  const calendar = new URL(footer.querySelector('a[aria-label="Add to Google Calendar"]').href);
+  assert.equal(calendar.searchParams.get('text'), 'Later event');
+  await wait(100);
+  assert.equal(footer.querySelectorAll('.event-actions-42events').length, 1);
+});
+
+test('ignores a non-event clear-both element instead of aborting agenda enhancement', async (t) => {
+  const dom = createExtensionPage({
+    html: `<!doctype html><div class="App"></div>
+      <div class="clear-both">Other layout content</div>
+      <div class="clear-both event-card">
+        <div class="w-20 pt-2 pb-4 flex-shrink-0"><span>17</span></div>
+      </div>`
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  document.querySelector('.App').__reactEventContext = {};
+  const card = document.querySelector('.event-card');
+  card.__reactEventContext = eventProps({ beginAt: '2026-12-17T13:00:00' });
+  await waitFor(() => card.querySelector('.font-bold'));
+  assert.equal(card.querySelector('span').textContent, 'D-1');
+});
+
+test('enhances an existing agenda card when its date column arrives later', async (t) => {
+  const dom = createExtensionPage({
+    html: '<!doctype html><div class="App"><div class="clear-both"><div class="absolute uppercase">registered</div></div></div>'
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  document.querySelector('.App').__reactEventContext = {};
+  const card = document.querySelector('.clear-both');
+  card.__reactEventContext = eventProps({ beginAt: '2026-12-17T13:00:00' });
+  await waitFor(() => card.querySelector('.absolute').textContent === '✅ registered');
+  const column = document.createElement('div');
+  column.className = 'w-20 pt-2 pb-4 flex-shrink-0';
+  column.innerHTML = '<span>17</span>';
+  card.prepend(column);
+  await waitFor(() => column.querySelector('.font-bold'));
+  assert.equal(column.querySelector('span').textContent, 'D-1');
+  assert.equal(column.querySelectorAll('.font-bold').length, 1);
+});

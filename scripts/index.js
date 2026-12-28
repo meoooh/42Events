@@ -400,15 +400,21 @@ function relativeEventDayTooltip(eventDate, currentDate = new Date()) {
   return daysUntil > 1 ? `D-${daysUntil}` : null;
 }
 
-// Main logic for event list pages
-waitForElement('.clear-both', () => {
+// The agenda can be replaced or extended without a full page reload.
+const enhancedCards = new WeakSet();
+const enhancedButtons = new WeakSet();
+const agendaButtonSelector = 'button.text-white[aria-haspopup="dialog"]';
+
+function enhanceAgenda() {
   const appElement = document.getElementsByClassName("App")[0];
-  const reactKey = Object.keys(appElement)[0];
+  const reactKey = appElement && Object.keys(appElement)[0];
+  if (!reactKey) return;
   const { time, alternate } = eventTimeFormatters();
 
   Array.from(document.getElementsByClassName("clear-both")).forEach((el) => {
-    const elWithKey = el[reactKey];
-    const ftEvent = elWithKey.child.dependencies.firstContext.memoizedValue.event;
+    if (enhancedCards.has(el)) return;
+    const ftEvent = el[reactKey]?.child?.dependencies?.firstContext?.memoizedValue?.event;
+    if (!ftEvent) return;
     const beginAt = parseEventDate(ftEvent.beginAt);
 
     const dateColumn = el.querySelector("div.w-20.pt-2.pb-4.flex-shrink-0");
@@ -431,6 +437,7 @@ waitForElement('.clear-both', () => {
       timeLabel.textContent = time.format(beginAt);
       timeLabel.title = alternate.format(beginAt);
       dateColumn.append(timeLabel);
+      enhancedCards.add(el);
     }
 
     // Emphasize the registration badge in the event list.
@@ -439,11 +446,12 @@ waitForElement('.clear-both', () => {
       statusBadge.textContent = `✅ ${statusBadge.textContent.trim()}`;
       statusBadge.style.fontWeight = '700';
     }
-
   });
 
   // Attach click handlers after processing the event cards.
-  document.querySelectorAll('button.text-white[aria-haspopup="dialog"]').forEach((button) => {
+  document.querySelectorAll(agendaButtonSelector).forEach((button) => {
+    if (enhancedButtons.has(button)) return;
+    enhancedButtons.add(button);
     button.addEventListener('click', () => {
       const eventData = button.parentElement?.parentElement?.[reactKey]
         ?.child?.dependencies?.firstContext?.memoizedValue?.event;
@@ -457,6 +465,20 @@ waitForElement('.clear-both', () => {
       }, 100);
     });
   });
+}
+
+waitForElement('.clear-both', () => {
+  enhanceAgenda();
+  const agendaObserver = new MutationObserver(records => {
+    const selector = '.clear-both, ' + agendaButtonSelector;
+    if (records.some(record => Array.from(record.addedNodes).some(node =>
+      node instanceof Element && (
+        node.matches(selector) || node.querySelector(selector) ||
+        (record.target instanceof Element && record.target.closest('.clear-both'))
+      )
+    ))) enhanceAgenda();
+  });
+  agendaObserver.observe(document.documentElement, { childList: true, subtree: true });
 });
 
 // Add calendar button for detail pages (exams/events)
