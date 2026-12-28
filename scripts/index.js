@@ -388,7 +388,8 @@ function waitForEventDialog(button, eventObj) {
   const title = String(eventObj.name ?? '').trim().replace(/\s+/g, ' ');
   if (!title) return;
   const isOpen = dialog => dialog.getAttribute('data-state') !== 'closed' &&
-    !dialog.hidden && dialog.getAttribute('aria-hidden') !== 'true';
+    !dialog.closest('[hidden], [aria-hidden="true"]') &&
+    dialog.checkVisibility?.({ checkVisibilityCSS: true }) !== false;
   const openDialogs = () => Array.from(document.querySelectorAll('div[role="dialog"]')).filter(isOpen);
   const alreadyOpen = new Set(openDialogs());
   let checks = 0;
@@ -481,11 +482,12 @@ function enhanceAgenda() {
   document.querySelectorAll(agendaButtonSelector).forEach((button) => {
     if (enhancedButtons.has(button)) return;
     enhancedButtons.add(button);
+    // Record existing dialogs before the page's click handler can open a new one.
     button.addEventListener('click', () => {
       const eventData = button.parentElement?.parentElement?.[reactKey]
         ?.child?.dependencies?.firstContext?.memoizedValue?.event;
       waitForEventDialog(button, eventData);
-    });
+    }, { capture: true });
   });
 }
 

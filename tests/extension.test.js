@@ -427,6 +427,49 @@ test('without aria-controls, matches only the uniquely titled open event dialog'
   assert.equal(own.heading.querySelector('a').href, 'https://profile.intra.42.fr/exams/later');
 });
 
+test('a page click handler can open the matching dialog synchronously without aria-controls', async (t) => {
+  const dom = createExtensionPage({
+    html: `<!doctype html><div class="App"><div class="clear-both">
+      <div class="w-20 pt-2 pb-4 flex-shrink-0"><span>17</span></div>
+      <div><button class="text-white" aria-haspopup="dialog"><span>See More</span></button></div>
+    </div></div>`
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const event = {
+    id: '77', kind: 'event', name: 'Workshop',
+    beginAt: '2026-12-17T13:00:00', endAt: '2026-12-17T14:30:00'
+  };
+  document.querySelector('.App').__reactEventContext = {};
+  document.querySelector('.clear-both').__reactEventContext = eventProps(event);
+  let opened;
+  document.querySelector('button').addEventListener('click', () => {
+    opened = addDialog(document, { title: event.name });
+  });
+  await waitFor(() => document.querySelector('.font-bold'));
+  document.querySelector('button span').click();
+  await waitFor(() => opened.footer.querySelector('.event-actions-42events'));
+  assert.equal(opened.heading.querySelector('a').href, 'https://profile.intra.42.fr/events/77');
+});
+
+test('a dialog inside a hidden container cannot receive agenda actions', async (t) => {
+  const dom = createExtensionPage();
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const trigger = document.createElement('button');
+  dom.window.waitForEventDialog(trigger, { id: '42', name: 'Workshop' });
+  const wrapper = document.createElement('div');
+  wrapper.hidden = true;
+  document.body.append(wrapper);
+  const hidden = addDialog(document, { title: 'Workshop' });
+  wrapper.append(hidden.dialog);
+  await wait(180);
+  assert.equal(hidden.footer.querySelector('.event-actions-42events'), null);
+  assert.equal(dom.window.location.pathname, '/');
+  const visible = addDialog(document, { title: 'Workshop' });
+  await waitFor(() => visible.footer.querySelector('.event-actions-42events'));
+});
+
 test('a dialog which never opens does not leave an unbounded interval', (t) => {
   const dom = createExtensionPage();
   closeExtensionPage(t, dom);
