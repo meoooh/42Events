@@ -736,3 +736,37 @@ test('enhances an existing agenda card when its date column arrives later', asyn
   assert.equal(column.querySelector('span').textContent, 'D-1');
   assert.equal(column.querySelectorAll('.font-bold').length, 1);
 });
+
+for (const hide of ['hidden', 'aria-hidden']) {
+  test(`closing and reopening the same dialog via ancestor ${hide} restores its permalink`, async (t) => {
+    const dom = createExtensionPage({ url: 'https://profile-v3.intra.42.fr/?tab=agenda' });
+    closeExtensionPage(t, dom);
+    const { document, history, location } = dom.window;
+    history.replaceState({ tab: 'agenda' }, '', location.href);
+    const wrapper = document.createElement('div');
+    document.body.append(wrapper);
+    const { dialog, heading, footer } = addDialog(document, { title: 'Workshop' });
+    wrapper.append(dialog);
+    const trigger = document.createElement('button');
+    trigger.setAttribute('aria-controls', 'reused-dialog');
+    dialog.id = 'reused-dialog';
+    const event = id => ({ id, kind: 'event', name: 'Workshop', beginAt: '2026-12-17T13:00:00', endAt: '2026-12-17T14:00:00' });
+    dom.window.waitForEventDialog(trigger, event('1'));
+    await waitFor(() => footer.querySelector('.event-actions-42events'));
+    assert.equal(location.pathname, '/events/1');
+    wrapper.setAttribute(hide, hide === 'hidden' ? '' : 'true');
+    await wait(0);
+    assert.equal(location.href, 'https://profile-v3.intra.42.fr/?tab=agenda');
+    assert.deepEqual(history.state, { tab: 'agenda' });
+    dom.window.waitForEventDialog(trigger, event('2'));
+    wrapper.removeAttribute(hide);
+    await waitFor(() => heading.querySelector('a')?.href.endsWith('/events/2'));
+    assert.equal(location.pathname, '/events/2');
+    // Real navigation must not be overwritten when the old modal closes.
+    history.replaceState({ tab: 'other' }, '', '/other');
+    wrapper.setAttribute(hide, hide === 'hidden' ? '' : 'true');
+    await wait(0);
+    assert.equal(location.pathname, '/other');
+    assert.deepEqual(history.state, { tab: 'other' });
+  });
+}
