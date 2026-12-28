@@ -55,7 +55,7 @@ To update later, run `brew upgrade --cask 42-events`. To uninstall, run `brew un
 - Click a date to switch between the day number and a countdown, like `5` and `D-8`.
 - Click a time to switch between 12-hour and 24-hour clocks.
 - Open an event to copy its link. Click the title to open the original event page in a new tab. The extension leaves that page unchanged.
-- Click 📅 and choose **Google Calendar** to review a draft or **Download .ics** to open the event in another calendar app.
+- Click 📅 to open a Google Calendar draft or **.ics** to download a file for another calendar app.
 
 ## Chrome and Firefox on desktop
 
@@ -63,7 +63,7 @@ Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/eae
 
 - Click a time or time range to switch between 12-hour and 24-hour clocks. Click a date to switch between the day number and `Today`, `D-1` or a later countdown. Click again to switch back.
 - Click the title in an event dialog to open the detail page in a new tab.
-- Use the link button to copy the event URL. Click 📅 in the agenda dialog and choose **Google Calendar** to review a draft or **Download .ics** to save a file locally. Open the file in your calendar app to import it.
+- Use the link button to copy the event URL. Click 📅 in the agenda dialog to open a Google Calendar draft or **.ics** to save a file locally. Open the file in your calendar app to import it.
 
 ![Desktop agenda](https://github.com/user-attachments/assets/78640749-f02d-4d2e-a3ac-9f08c14ed6cf)
 ![Desktop event details](https://github.com/user-attachments/assets/1f509e24-349d-4de6-bb46-85cfd05e45d5)

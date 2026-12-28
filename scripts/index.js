@@ -289,36 +289,24 @@ function syncDialogUrl(dialog, permalink) {
 
 // Keep real tap targets in the picker. On iOS a select's change event
 // can arrive without user activation, so clipboard.writeText is rejected.
-function makeActionPicker(actions, dialog, calendar, secondary) {
-  actions.style.cssText = 'position:relative;display:inline-flex;flex:none;align-self:center';
-  if (touchDevice) actions.style.marginInlineEnd = 'auto';
+function makeActionPicker(actions, dialog, copy, calendar) {
+  actions.style.cssText = 'position:relative;display:inline-flex;flex:none;margin-inline-end:auto;align-self:center';
   const toggle = document.createElement('button');
   toggle.type = 'button';
-  toggle.textContent = touchDevice ? '⋯' : '📅';
-  toggle.setAttribute('aria-label', touchDevice ? '42 Events actions' : 'Add to calendar');
+  toggle.textContent = '⋯';
+  toggle.setAttribute('aria-label', '42 Events actions');
   toggle.setAttribute('aria-expanded', 'false');
-  toggle.style.cssText = 'display:grid;place-items:center;padding:0;cursor:pointer;background:transparent;' +
-    'color:inherit;touch-action:manipulation';
-  if (touchDevice) {
-    toggle.style.cssText += 'min-width:44px;min-height:44px;border:1px solid #94a3b866;border-radius:7px;font:600 23px/1 system-ui';
-  } else {
-    toggle.className = 'text-4xl';
-    toggle.title = 'Add to calendar';
-    toggle.style.cssText += 'border:0;width:1.2em;height:1.2em';
-  }
+  toggle.style.cssText = 'display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;' +
+    'cursor:pointer;background:transparent;color:inherit;border:1px solid #94a3b866;border-radius:7px;' +
+    'font:600 23px/1 system-ui;touch-action:manipulation';
   const menu = document.createElement('span');
   menu.hidden = true;
   menu.setAttribute('role', 'group');
   menu.setAttribute('aria-label', '42 Events');
-  menu.style.cssText = 'position:absolute;bottom:calc(100% + 6px);z-index:10;' +
+  menu.style.cssText = 'position:absolute;bottom:calc(100% + 6px);left:0;z-index:10;' +
     'background:Canvas;color:CanvasText;box-shadow:0 4px 24px #0002,0 1px 5px #0001;' +
     'width:min(219px,72vw);border:1px solid #94a3b844;border-radius:16px;padding:4px;' +
     'max-height:60dvh;overflow:auto;box-sizing:border-box';
-  if (touchDevice) menu.style.left = '0';
-  else {
-    menu.style.right = '0';
-    menu.style.borderRadius = '10px';
-  }
   const itemStyle = 'display:flex;align-items:center;justify-content:space-between;gap:12px;' +
     'background:transparent;color:inherit;cursor:pointer;padding:8px 12px;border:0;text-align:left;' +
     'text-decoration:none;font:400 16px/1.3 system-ui;width:100%;min-height:46px;box-sizing:border-box';
@@ -326,13 +314,6 @@ function makeActionPicker(actions, dialog, calendar, secondary) {
     control.textContent = label;
     control.className = '';
     control.style.cssText = itemStyle;
-    if (!touchDevice) {
-      control.style.fontSize = '14px';
-      control.style.minHeight = '38px';
-      control.style.borderRadius = '6px';
-      control.addEventListener('pointerenter', () => { control.style.background = '#94a3b826'; });
-      control.addEventListener('pointerleave', () => { control.style.background = 'transparent'; });
-    }
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     icon.setAttribute('aria-hidden', 'true');
     icon.setAttribute('viewBox', '0 0 24 24');
@@ -344,14 +325,9 @@ function makeActionPicker(actions, dialog, calendar, secondary) {
     control.append(icon);
     menu.append(control);
   }
-  item(calendar, touchDevice ? 'Add to Calendar' : 'Google Calendar',
-    'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M8 3v4m8-4v4M12 13v5m-2.5-2.5h5');
-  if (touchDevice) {
-    item(secondary, 'Copy link', 'M10 14l4-4M7 10l-2 2a5 5 0 0 0 7 7l2-2M10 7l2-2a5 5 0 0 1 7 7l-2 2');
-    secondary.style.borderTop = '1px solid #94a3b844';
-  } else {
-    item(secondary, 'Download .ics', 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
-  }
+  item(calendar, 'Add to Calendar', 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M8 3v4m8-4v4M12 13v5m-2.5-2.5h5');
+  item(copy, 'Copy link', 'M10 14l4-4M7 10l-2 2a5 5 0 0 0 7 7l2-2M10 7l2-2a5 5 0 0 1 7 7l-2 2');
+  copy.style.borderTop = '1px solid #94a3b844';
   actions.append(toggle, menu);
 
   function close() {
@@ -368,17 +344,7 @@ function makeActionPicker(actions, dialog, calendar, secondary) {
     toggle.setAttribute('aria-expanded', 'true');
     dialog.addEventListener('pointerdown', outside, true);
   });
-  if (!touchDevice) {
-    // WebKit can focus the parent dialog on mouse down, closing the picker
-    // before the link receives its click. Preserve keyboard focus until then.
-    menu.addEventListener('mousedown', event => {
-      if (event.button === 0) event.preventDefault();
-    });
-  }
-  menu.addEventListener('click', () => {
-    close();
-    if (!touchDevice) toggle.focus({ preventScroll: true });
-  });
+  menu.addEventListener('click', close);
   actions.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || menu.hidden) return;
     event.stopPropagation();
@@ -446,7 +412,7 @@ function addCalendarButton(eventObj, dialog = document.querySelector('div[role="
   copyButton.setAttribute('aria-label', 'Copy permalink');
   let picker;
   if (touchDevice) {
-    picker = makeActionPicker(actions, dialog, localLink, copyButton);
+    picker = makeActionPicker(actions, dialog, copyButton, localLink);
     // The profile locks page scrolling under its fixed dialog. Keep the
     // footer reachable in landscape and when the title takes several lines.
     const layout = getComputedStyle(dialog);
@@ -478,9 +444,26 @@ function addCalendarButton(eventObj, dialog = document.querySelector('div[role="
     calendarLink.target = '_blank';
     calendarLink.rel = 'noopener noreferrer';
     calendarLink.setAttribute('aria-label', 'Add to Google Calendar');
-    const calendarActions = document.createElement('span');
-    makeActionPicker(calendarActions, dialog, calendarLink, localLink);
-    actions.append(copyButton, calendarActions);
+    calendarLink.className = 'text-4xl';
+    calendarLink.title = 'Add to Google Calendar';
+    calendarLink.textContent = '📅';
+    actions.append(copyButton, calendarLink);
+    if (localLink.hasAttribute('download')) {
+      localLink.textContent = '.ics';
+      localLink.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:4px;' +
+        'min-height:40px;padding:0 10px;border:1px solid #00a5a9;border-radius:6px;box-sizing:border-box;' +
+        'color:#006d71;background:#f3fdfc;font:600 14px/1 system-ui;text-decoration:none;cursor:pointer';
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('aria-hidden', 'true');
+      icon.setAttribute('viewBox', '0 0 24 24');
+      icon.style.cssText = 'width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;' +
+        'stroke-linecap:round;stroke-linejoin:round';
+      const arrow = document.createElementNS(icon.namespaceURI, 'path');
+      arrow.setAttribute('d', 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
+      icon.append(arrow);
+      localLink.prepend(icon);
+      actions.append(localLink);
+    }
   }
   let feedbackTimer;
   copyButton.addEventListener('click', async () => {
