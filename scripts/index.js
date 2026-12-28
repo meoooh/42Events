@@ -226,6 +226,30 @@ function localCalendarLink(link, event, eventID) {
   calendarFiles.set(link, url);
 }
 
+function calendarDownloadIcon() {
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.setAttribute('viewBox', '0 0 40 40');
+  icon.style.cssText = 'width:40px;height:40px;pointer-events:none;forced-color-adjust:none';
+  function add(tag, attributes) {
+    const shape = document.createElementNS(icon.namespaceURI, tag);
+    for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
+    icon.append(shape);
+    return shape;
+  }
+  const teal = '#00777a';
+  add('path', { d: 'M10 2h15l9 9v23a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4Z',
+    fill: '#f2f6f9', stroke: '#aabac7' });
+  add('path', { d: 'M25 2v6a3 3 0 0 0 3 3h6Z', fill: '#bdccd6' });
+  add('path', { d: 'M19 6.5V17m-5-5 5 5 5-5', fill: 'none', stroke: teal,
+    'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  add('rect', { x: 3, y: 20.5, width: 34, height: 15, rx: 3.5, fill: teal });
+  const label = add('text', { x: 20, y: 32.5, 'text-anchor': 'middle', fill: 'white' });
+  label.style.cssText = 'font:700 13px system-ui;letter-spacing:normal;text-transform:none';
+  label.textContent = '.ics';
+  return icon;
+}
+
 /** Start in the browser's clock format and offer the opposite format. */
 function eventTimeFormatters() {
   const options = { hour: '2-digit', minute: '2-digit' };
@@ -579,21 +603,10 @@ function renderDialog(dialog, session) {
     calendarLink.className = 'text-4xl';
     calendarLink.title = 'Add to Google Calendar';
     calendarLink.textContent = '📅';
-    actions.append(copyButton, calendarLink);
-    localLink.textContent = '.ics';
-    localLink.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:4px;' +
-      'min-height:40px;padding:0 10px;border:1px solid #00a5a9;border-radius:6px;box-sizing:border-box;' +
-      'color:#006d71;background:#f3fdfc;font:600 14px/1 system-ui;text-decoration:none;cursor:pointer';
-    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.style.cssText = 'width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;' +
-      'stroke-linecap:round;stroke-linejoin:round';
-    const arrow = document.createElementNS(icon.namespaceURI, 'path');
-    arrow.setAttribute('d', 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
-    icon.append(arrow);
-    localLink.prepend(icon);
-    actions.append(localLink);
+    localLink.style.cssText = 'display:inline-flex;flex:none;align-items:flex-start;justify-content:center;' +
+      'width:44px;height:44px;border-radius:6px;text-decoration:none;cursor:pointer';
+    localLink.append(calendarDownloadIcon());
+    actions.append(copyButton, calendarLink, localLink);
   } else actions.append(copyButton);
   let feedbackTimer;
   session.controls = { picker, copyButton, calendarLink, localLink };
