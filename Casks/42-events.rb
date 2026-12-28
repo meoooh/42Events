@@ -1,6 +1,6 @@
 cask "42-events" do
-  version "1.0.0-8"
-  sha256 "6fbb3962686281c4b905322e1a916b25c12bd33f7bad7107a0f6c004fddced69"
+  version "1.0.1-11"
+  sha256 "62cf414b55fe6c72f519575966e2acae7a723e361ff426e5c728ce898057da9e"
 
   url "https://github.com/meoooh/42Events/releases/download/safari-v#{version}/42-Events-#{version}-macOS.zip"
   name "42 Events"
