@@ -1370,3 +1370,70 @@ test('restores interactive date labels when the page re-renders the same agenda 
     assert.equal(card.querySelectorAll('.font-bold').length, 1);
   }
 });
+
+test('never treats a numeric time label as the missing day during an agenda refresh', async t => {
+  const dom = createExtensionPage({
+    html: '<!doctype html><div class="clear-both"><div class="w-20 pt-2 pb-4 flex-shrink-0"><span class="day">17</span></div></div>'
+  });
+  closeExtensionPage(t, dom);
+  const card = dom.window.document.querySelector('.clear-both');
+  card.__reactFiber$test = eventProps({ beginAt: '2026-12-17T17:00:00Z' });
+  await waitFor(() => card.querySelector('.font-bold button'));
+  const day = card.querySelector('.day');
+  const time = card.querySelector('.font-bold');
+  const original = time.textContent;
+
+  // Bound observer feedback so a regression fails instead of starving the test runner.
+  let updates = 0;
+  const monitor = new dom.window.MutationObserver(() => {
+    if (++updates > 4) {
+      for (const observer of dom.window.__testObservers) observer.disconnect();
+    }
+  });
+  monitor.observe(time, { childList: true });
+  day.remove();
+  time.textContent = '17';
+  await wait(0);
+  assert.ok(updates <= 2, 'the time should settle after one repair');
+  assert.equal(time.textContent, original);
+  assert.equal(card.querySelectorAll('button').length, 1);
+  const button = time.querySelector('button');
+  button.click();
+  day.textContent = '17';
+  time.before(day);
+  await wait(0);
+  assert.equal(day.textContent, 'D-1');
+  assert.equal(time.querySelector('button'), button);
+  assert.notEqual(time.textContent, original);
+});
+
+test('refreshes the local day and time when returning to the agenda in a different time zone', async t => {
+  const previousZone = process.env.TZ;
+  t.after(() => {
+    if (previousZone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousZone;
+  });
+  process.env.TZ = 'Europe/Berlin';
+  const dom = createExtensionPage({
+    html: '<!doctype html><div class="clear-both"><div class="w-20 pt-2 pb-4 flex-shrink-0"><span class="day">17</span></div></div>'
+  });
+  closeExtensionPage(t, dom);
+  const { document, Event } = dom.window;
+  const card = document.querySelector('.clear-both');
+  const beginAt = '2026-12-17T17:00:00Z';
+  card.__reactFiber$test = eventProps({ beginAt });
+  await waitFor(() => card.querySelector('.font-bold button'));
+  const day = card.querySelector('.day');
+  const time = card.querySelector('.font-bold');
+  for (const [timeZone, expectedDay] of [
+    ['Europe/Berlin', 'D-1'], ['Europe/London', 'D-1'], ['Asia/Seoul', '18']
+  ]) {
+    process.env.TZ = timeZone;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wait(0);
+    const format = new Intl.DateTimeFormat(undefined, { timeZone, hour: '2-digit', minute: '2-digit' });
+    assert.equal(day.textContent, expectedDay);
+    assert.equal(time.textContent, format.format(new Date(beginAt)), timeZone);
+    assert.equal(card.querySelectorAll('.font-bold button').length, 1);
+  }
+});

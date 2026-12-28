@@ -699,10 +699,15 @@ function enhanceCard(card) {
   const begin = parseEventDate(event.beginAt);
   if (!column || !Number.isFinite(begin.getTime())) return;
   const previous = renderedColumns.get(column);
+  // A temporary numeric value in our time label must never make it a day target.
   const day = Array.from(column.children)
-    .find(child => child === previous?.day || /^\d{1,2}$/.test(child.textContent.trim()));
+    .find(child => child !== previous?.time &&
+      (child === previous?.day || /^\d{1,2}$/.test(child.textContent.trim())));
   const countdown = daysUntilLocalEventDate(begin);
-  const sameStart = previous?.start === begin.getTime();
+  const start = begin.getTime();
+  // The same instant can have a different local date and time after travel.
+  const offset = begin.getTimezoneOffset();
+  const sameStart = previous?.start === start && previous.offset === offset;
   const dayUnchanged = sameStart && previous.countdown === countdown &&
     previous.day === day && (!day || previous.dayIntact());
   const timeUnchanged = sameStart && previous.time.parentElement === column && previous.timeIntact();
@@ -710,7 +715,7 @@ function enhanceCard(card) {
 
   // React can restore text inside the same column without changing event data.
   // Check that our actual controls survived, but do not reset an intact toggle.
-  let dayIntact = previous?.dayIntact;
+  let dayIntact = day && previous?.dayIntact;
   if (day && !dayUnchanged) {
     const relative = relativeEventDayLabel(begin);
     const number = String(begin.getDate());
@@ -725,7 +730,7 @@ function enhanceCard(card) {
     timeIntact = setAlternateLabel(label, time.format(begin), alternate.format(begin));
     if (label.parentElement !== column) column.append(label);
   }
-  renderedColumns.set(column, { start: begin.getTime(), countdown, day, time: label, dayIntact, timeIntact });
+  renderedColumns.set(column, { start, offset, countdown, day, time: label, dayIntact, timeIntact });
 }
 
 // Capture before the page opens the dialog, even if a mobile layout wraps the
