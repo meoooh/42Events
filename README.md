@@ -32,12 +32,11 @@ Requires macOS 14 or later. Choose one installation method. If you already have 
 
 ### Install with Homebrew
 
-Paste these commands into Terminal. The first adds this repository to [Homebrew](https://brew.sh/). The second trusts only the 42 Events installer.
+Paste these commands into Terminal to add this repository to [Homebrew](https://brew.sh/) and install 42 Events.
 
 ```sh
 brew tap meoooh/42events https://github.com/meoooh/42Events
-brew trust --cask meoooh/42events/42-events
-brew install --cask 42-events
+brew install --cask meoooh/42events/42-events
 ```
 
 To update later, run `brew upgrade --cask 42-events`. To uninstall, run `brew uninstall --cask 42-events`.
