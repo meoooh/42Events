@@ -534,7 +534,7 @@
     "MAC_APP_NAME[config=Debug]": "42 Events Debug",
     "MAC_APP_NAME[config=Release]": "42 Events",
     "MARKETING_VERSION": "1.0.1",
-    "CURRENT_PROJECT_VERSION": "12"
+    "CURRENT_PROJECT_VERSION": "13"
   },
   "last-upgrade": "27.3",
   "last-swift-update": "27.3"
