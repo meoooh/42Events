@@ -389,6 +389,24 @@ test('detail calendar actions use the displayed duration in minutes or hours and
   }
 });
 
+test('preserves duration boundaries across adjacent detail metadata elements', async (t) => {
+  for (const [duration, end] of [['for about 1 hour', '170000'], ['for 45 minutes', '164500']]) {
+    const dom = createExtensionPage({
+      url: 'https://profile.intra.42.fr/events/123',
+      html: `<!doctype html><h4>Workshop</h4>
+        <small>December 17, 2026 at 17:00</small>
+        <small>${duration}</small>
+        <small>Room 7</small>
+        <a href="/events_users">Subscribe</a>`
+    });
+    closeExtensionPage(t, dom);
+    const { document } = dom.window;
+    await waitFor(() => document.getElementById('calendar-link-42events'));
+    const calendar = new URL(document.getElementById('calendar-link-42events').href);
+    assert.equal(calendar.searchParams.get('dates'), `20261217T160000Z/20261217T${end}Z`, duration);
+  }
+});
+
 test('adds one correctly converted Google Calendar link to both event and exam detail pages', async (t) => {
   for (const { path, title } of [
     { path: '/events/123', title: 'Workshop' },

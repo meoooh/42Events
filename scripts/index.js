@@ -325,9 +325,10 @@ function addCalendarButtonForDetailPage() {
     if (!subscribeBtn) return;
 
     // Extract event data
-    const textFrom = (selector) => Array.from(document.querySelectorAll(selector), (element) => element.textContent ?? '').join('').trim();
+    const textFrom = (selector, separator = '') =>
+      Array.from(document.querySelectorAll(selector), (element) => element.textContent ?? '').join(separator).trim();
     const title = textFrom('h4') || 'Event';
-    const dateText = textFrom('small');
+    const dateText = textFrom('small', ' ');
     const description = textFrom('.pb-6.break-words');
     const location = 'FabLab (Dirt Lab)';
 
