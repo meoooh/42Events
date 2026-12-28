@@ -332,6 +332,166 @@ test('formats dialog ranges that cross the local midnight and leaves invalid dat
   assert.equal(dateLine.textContent, expectedRange);
 });
 
+test('agenda click waits for its own dialog instead of modifying another open dialog', async (t) => {
+  const dom = createExtensionPage({
+    html: `<!doctype html><div class="App"></div>
+      <div class="clear-both">
+        <div class="w-20 pt-2 pb-4 flex-shrink-0"><span>17</span></div>
+        <div class="open-container"><div>
+          <button class="text-white" aria-haspopup="dialog" aria-controls="event-dialog">See More</button>
+        </div></div>
+      </div>`
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const event = {
+    id: '42', kind: 'event', name: 'Workshop',
+    beginAt: '2026-12-17T13:00:00', endAt: '2026-12-17T14:30:00',
+    description: 'Bring notes.', location: 'Room 4C'
+  };
+  document.querySelector('.App').__reactEventContext = {};
+  document.querySelector('.clear-both').__reactEventContext = eventProps(event);
+  document.querySelector('.open-container').__reactEventContext = eventProps(event);
+  await waitFor(() => document.querySelector('.font-bold'));
+
+  const unrelated = addDialog(document, { title: 'Workshop' });
+  unrelated.dialog.id = 'other-dialog';
+  document.querySelector('button[aria-haspopup="dialog"]').click();
+  await wait(180);
+  assert.equal(unrelated.footer.querySelector('.event-actions-42events'), null);
+  assert.equal(dom.window.location.pathname, '/');
+
+  const own = addDialog(document, { title: 'Workshop' });
+  own.dialog.id = 'event-dialog';
+  await waitFor(() => own.footer.querySelector('.event-actions-42events'));
+  assert.equal(own.heading.querySelector('a').href, 'https://profile.intra.42.fr/events/42');
+  assert.equal(unrelated.footer.querySelector('.event-actions-42events'), null);
+});
+
+test('superseded agenda clicks cannot later overwrite a different event dialog', async (t) => {
+  const card = (id) => `<div class="clear-both">
+    <div class="w-20 pt-2 pb-4 flex-shrink-0"><span>17</span></div>
+    <div class="open-container"><div>
+      <button class="text-white" aria-haspopup="dialog" aria-controls="${id}-dialog">See More</button>
+    </div></div></div>`;
+  const dom = createExtensionPage({ html: `<!doctype html><div class="App"></div>${card('first')}${card('second')}` });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  document.querySelector('.App').__reactEventContext = {};
+  for (const [index, owner] of [...document.querySelectorAll('.clear-both')].entries()) {
+    const event = {
+      id: String(index + 1), kind: 'event', name: index ? 'Second' : 'First',
+      beginAt: '2026-12-17T13:00:00', endAt: '2026-12-17T14:30:00',
+      description: '', location: 'Room'
+    };
+    owner.__reactEventContext = eventProps(event);
+    owner.querySelector('.open-container').__reactEventContext = eventProps(event);
+  }
+  await waitFor(() => document.querySelectorAll('.font-bold').length === 2);
+  const [first, second] = document.querySelectorAll('button[aria-haspopup="dialog"]');
+  first.click(); // its dialog fails to open promptly
+  second.click();
+  const shown = addDialog(document, { title: 'Second' });
+  shown.dialog.id = 'second-dialog';
+  await waitFor(() => shown.footer.querySelector('.event-actions-42events'));
+  const calendar = new URL(shown.footer.querySelector('a[aria-label="Add to Google Calendar"]').href);
+  assert.equal(calendar.searchParams.get('text'), 'Second');
+  assert.equal(dom.window.location.pathname, '/events/2');
+
+  const stale = addDialog(document, { title: 'First' });
+  stale.dialog.id = 'first-dialog';
+  await wait(180);
+  assert.equal(stale.footer.querySelector('.event-actions-42events'), null);
+  assert.equal(dom.window.location.pathname, '/events/2');
+});
+
+test('without aria-controls, matches only the uniquely titled open event dialog', async (t) => {
+  const dom = createExtensionPage();
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const trigger = document.createElement('button');
+  const event = {
+    id: 'later', kind: 'exam', name: 'Student Exam',
+    beginAt: '2026-12-17T13:00:00', endAt: '2026-12-17T15:00:00',
+    description: '', location: 'Room'
+  };
+  const unrelated = addDialog(document, { title: 'Student Exam' });
+  const closed = addDialog(document, { title: 'Student Exam' });
+  closed.dialog.setAttribute('data-state', 'closed');
+  dom.window.waitForEventDialog(trigger, event);
+  await wait(180);
+  assert.equal(unrelated.footer.querySelector('.event-actions-42events'), null);
+  assert.equal(closed.footer.querySelector('.event-actions-42events'), null);
+  const own = addDialog(document, { title: 'Student Exam' });
+  await waitFor(() => own.footer.querySelector('.event-actions-42events'));
+  assert.equal(own.heading.querySelector('a').href, 'https://profile.intra.42.fr/exams/later');
+});
+
+test('a page click handler can open the matching dialog synchronously without aria-controls', async (t) => {
+  const dom = createExtensionPage({
+    html: `<!doctype html><div class="App"><div class="clear-both">
+      <div class="w-20 pt-2 pb-4 flex-shrink-0"><span>17</span></div>
+      <div><button class="text-white" aria-haspopup="dialog"><span>See More</span></button></div>
+    </div></div>`
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const event = {
+    id: '77', kind: 'event', name: 'Workshop',
+    beginAt: '2026-12-17T13:00:00', endAt: '2026-12-17T14:30:00'
+  };
+  document.querySelector('.App').__reactEventContext = {};
+  document.querySelector('.clear-both').__reactEventContext = eventProps(event);
+  let opened;
+  document.querySelector('button').addEventListener('click', () => {
+    opened = addDialog(document, { title: event.name });
+  });
+  await waitFor(() => document.querySelector('.font-bold'));
+  document.querySelector('button span').click();
+  await waitFor(() => opened.footer.querySelector('.event-actions-42events'));
+  assert.equal(opened.heading.querySelector('a').href, 'https://profile.intra.42.fr/events/77');
+});
+
+test('a dialog inside a hidden container cannot receive agenda actions', async (t) => {
+  const dom = createExtensionPage();
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const trigger = document.createElement('button');
+  dom.window.waitForEventDialog(trigger, { id: '42', name: 'Workshop' });
+  const wrapper = document.createElement('div');
+  wrapper.hidden = true;
+  document.body.append(wrapper);
+  const hidden = addDialog(document, { title: 'Workshop' });
+  wrapper.append(hidden.dialog);
+  await wait(180);
+  assert.equal(hidden.footer.querySelector('.event-actions-42events'), null);
+  assert.equal(dom.window.location.pathname, '/');
+  const visible = addDialog(document, { title: 'Workshop' });
+  await waitFor(() => visible.footer.querySelector('.event-actions-42events'));
+});
+
+test('a dialog which never opens does not leave an unbounded interval', (t) => {
+  const dom = createExtensionPage();
+  closeExtensionPage(t, dom);
+  const { window } = dom;
+  const trigger = window.document.createElement('button');
+  let callback;
+  let cleared = false;
+  window.setInterval = (fn, delay) => {
+    assert.equal(delay, 100);
+    callback = fn;
+    return 99;
+  };
+  window.clearInterval = (id) => {
+    if (id === 99) cleared = true;
+  };
+  window.waitForEventDialog(trigger, { name: 'Missing dialog' });
+  for (let i = 0; i < 99; i++) callback();
+  assert.equal(cleared, false);
+  callback();
+  assert.equal(cleared, true);
+});
+
 test('copy permalink reports when the browser denies clipboard access', async (t) => {
   const dom = createExtensionPage({
     html: '<!doctype html><html><body><div role="dialog"><h4>Demo</h4><p>Original date</p><div class="justify-end"></div></div></body></html>',
@@ -490,7 +650,7 @@ test('nested clicks on agenda buttons use the same event data as a direct button
   await waitFor(() => document.querySelector('.font-bold'));
 
   document.querySelector('button span').click();
-  const { heading, footer } = addDialog(document);
+  const { heading, footer } = addDialog(document, { title: event.name });
   await waitFor(() => footer.querySelector('a[aria-label="Add to Google Calendar"]'));
   assert.equal(heading.querySelector('.event-permalink-42events').href,
     'https://profile.intra.42.fr/events/42');
@@ -531,7 +691,7 @@ test('enhances event cards inserted after the initial agenda render without dupl
   assert.equal(second.querySelector('.absolute').textContent, '✅ registered');
 
   second.querySelector('button').click();
-  const { heading, footer } = addDialog(document);
+  const { heading, footer } = addDialog(document, { title: 'Later event' });
   await waitFor(() => footer.querySelector('a[aria-label="Add to Google Calendar"]'));
   assert.equal(heading.querySelector('.event-permalink-42events').href,
     'https://profile.intra.42.fr/events/43');

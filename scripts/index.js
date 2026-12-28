@@ -108,8 +108,7 @@ function eventTimeFormatters() {
 }
 
 /** Emphasize the start/end times in the existing dialog date line. */
-function updateDialogTime(eventObj) {
-  const dialog = document.querySelector('div[role="dialog"]');
+function updateDialogTime(eventObj, dialog = document.querySelector('div[role="dialog"]')) {
   const dateLine = dialog?.querySelector('h4')?.nextElementSibling;
   const start = parseEventDate(eventObj.beginAt);
   const end = parseEventDate(eventObj.endAt);
@@ -160,9 +159,8 @@ function syncDialogUrl(dialog, permalink) {
  * Adds a Google Calendar button to the event dialog.
  * @param {Object} eventObj - Event data.
  */
-function addCalendarButton(eventObj) {
-  updateDialogTime(eventObj);
-  const dialog = document.querySelector('div[role="dialog"]');
+function addCalendarButton(eventObj, dialog = document.querySelector('div[role="dialog"]')) {
+  updateDialogTime(eventObj, dialog);
   if (!dialog) return;
   const permalink = `https://profile.intra.42.fr/${eventObj.kind === 'exam' ? 'exams' : 'events'}/${encodeURIComponent(eventObj.id)}`;
   syncDialogUrl(dialog, permalink);
@@ -379,6 +377,38 @@ function addCalendarButtonForDetailPage() {
   }
 }
 
+// An asynchronous event dialog belongs to the most recent agenda click.
+let pendingDialogInterval;
+function waitForEventDialog(button, eventObj) {
+  clearInterval(pendingDialogInterval);
+  if (!eventObj) return;
+  const controls = (button.getAttribute('aria-controls') || '').trim().split(/\s+/).filter(Boolean);
+  const title = String(eventObj.name ?? '').trim().replace(/\s+/g, ' ');
+  if (!title) return;
+  const isOpen = dialog => dialog.getAttribute('data-state') !== 'closed' &&
+    !dialog.closest('[hidden], [aria-hidden="true"]') &&
+    dialog.checkVisibility?.({ checkVisibilityCSS: true }) !== false;
+  const openDialogs = () => Array.from(document.querySelectorAll('div[role="dialog"]')).filter(isOpen);
+  const alreadyOpen = new Set(openDialogs());
+  let checks = 0;
+  pendingDialogInterval = setInterval(() => {
+    const dialogs = openDialogs().filter(dialog => {
+      if (controls.length ? !controls.includes(dialog.id) : alreadyOpen.has(dialog)) return false;
+      const heading = dialog.querySelector('h4');
+      const headingTitle = heading?.textContent.trim().replace(/\s+/g, ' ');
+      return headingTitle === title && !!dialog.querySelector('.justify-end');
+    });
+    if (dialogs.length === 1) {
+      clearInterval(pendingDialogInterval);
+      addCalendarButton(eventObj, dialogs[0]);
+    } else if (++checks >= 100) {
+      // If the dialog never opens, do not attach stale event data to a
+      // later unrelated dialog or keep polling for the lifetime of the tab.
+      clearInterval(pendingDialogInterval);
+    }
+  }, 100);
+}
+
 /** Return the number of local calendar days until an event. */
 function daysUntilLocalEventDate(eventDate, currentDate = new Date()) {
   const localDayIndex = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
@@ -450,18 +480,12 @@ function enhanceAgenda() {
   document.querySelectorAll(agendaButtonSelector).forEach((button) => {
     if (enhancedButtons.has(button)) return;
     enhancedButtons.add(button);
+    // Record existing dialogs before the page's click handler can open a new one.
     button.addEventListener('click', () => {
       const eventData = button.parentElement?.parentElement?.[reactKey]
         ?.child?.dependencies?.firstContext?.memoizedValue?.event;
-      if (!eventData) return;
-
-      const dialogInterval = setInterval(() => {
-        if (document.querySelector('div[role="dialog"]')) {
-          clearInterval(dialogInterval);
-          addCalendarButton(eventData);
-        }
-      }, 100);
-    });
+      waitForEventDialog(button, eventData);
+    }, { capture: true });
   });
 }
 
