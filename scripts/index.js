@@ -130,6 +130,13 @@ function updateDialogTime(eventObj, dialog = document.querySelector('div[role="d
   dateLine.replaceChildren(document.createTextNode(`${date.format(start)} · `), range);
 }
 
+/** Use the same visibility rule when opening and closing an event dialog. */
+function isEventDialogOpen(dialog) {
+  return dialog.isConnected && dialog.getAttribute('data-state') !== 'closed' &&
+    !dialog.closest('[hidden], [aria-hidden="true"]') &&
+    dialog.checkVisibility?.({ checkVisibilityCSS: true }) !== false;
+}
+
 /** Show the dialog's permalink without navigating away from the list. */
 const dialogUrlSessions = new WeakMap();
 function syncDialogUrl(dialog, permalink) {
@@ -142,7 +149,7 @@ function syncDialogUrl(dialog, permalink) {
   currentUrl = dialogUrl;
 
   const observer = new MutationObserver(() => {
-    if (dialog.isConnected && dialog.getAttribute('data-state') !== 'closed') return;
+    if (isEventDialogOpen(dialog)) return;
     observer.disconnect();
     dialogUrlSessions.delete(dialog);
     // Do not undo a real navigation that happened while the dialog was open.
@@ -152,7 +159,10 @@ function syncDialogUrl(dialog, permalink) {
     }
   });
   dialogUrlSessions.set(dialog, observer);
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state'] });
+  observer.observe(document.body, {
+    childList: true, subtree: true, attributes: true,
+    attributeFilter: ['data-state', 'hidden', 'aria-hidden', 'class', 'style']
+  });
 }
 
 /**
@@ -385,10 +395,7 @@ function waitForEventDialog(button, eventObj) {
   const controls = (button.getAttribute('aria-controls') || '').trim().split(/\s+/).filter(Boolean);
   const title = String(eventObj.name ?? '').trim().replace(/\s+/g, ' ');
   if (!title) return;
-  const isOpen = dialog => dialog.getAttribute('data-state') !== 'closed' &&
-    !dialog.closest('[hidden], [aria-hidden="true"]') &&
-    dialog.checkVisibility?.({ checkVisibilityCSS: true }) !== false;
-  const openDialogs = () => Array.from(document.querySelectorAll('div[role="dialog"]')).filter(isOpen);
+  const openDialogs = () => Array.from(document.querySelectorAll('div[role="dialog"]')).filter(isEventDialogOpen);
   const alreadyOpen = new Set(openDialogs());
   let checks = 0;
   pendingDialogInterval = setInterval(() => {
