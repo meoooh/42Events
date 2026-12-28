@@ -814,6 +814,151 @@ for (const hide of ['hidden', 'aria-hidden']) {
   });
 }
 
+test('a Windows touchscreen laptop keeps desktop actions and large date buttons', async t => {
+  const dom = createExtensionPage({
+    touch: true,
+    beforeLoad(window) {
+      Object.defineProperties(window.navigator, {
+        platform: { value: 'Win32' }, maxTouchPoints: { value: 10 }
+      });
+    },
+    html: `<!doctype html><div class="clear-both">
+      <div class="w-20 pt-2 pb-4 flex-shrink-0"><span class="day">17</span></div>
+      <button aria-haspopup="dialog">Details</button>
+    </div>`
+  });
+  closeExtensionPage(t, dom);
+  const { document } = dom.window;
+  const event = { id: 84, name: 'Evening', beginAt: '2026-12-17T17:00:00', endAt: '2026-12-17T19:00:00' };
+  const card = document.querySelector('.clear-both');
+  card.__reactEventContext = eventProps(event);
+  await waitFor(() => card.querySelector('.day button'));
+  assertToggle(card.querySelector('.day'), 'D-1', '17', true);
+  assert.equal(card.querySelector('.font-bold button').style.minHeight, '44px');
+  card.querySelector('[aria-haspopup]').click();
+  const { heading, footer } = addDialog(document, { title: event.name });
+  await waitFor(() => footer.querySelector('.event-actions-42events'));
+  assert.equal(heading.querySelector('a').target, '_blank');
+  assert.equal(footer.querySelector('[aria-label="42 Events actions"]'), null);
+  const toggle = footer.querySelector('button[aria-label="Add to calendar"]');
+  assert.ok(toggle);
+  toggle.click();
+  const menu = footer.querySelector('[role="group"]');
+  assert.equal(menu.hidden, false);
+  assert.ok(menu.querySelector('a[aria-label="Add to Google Calendar"]'));
+  assert.ok(menu.querySelector('a[download="42-events-84.ics"]'));
+});
+
+test('Mac Safari links late content only in the open agenda dialog at its temporary URL', async t => {
+  const dom = createExtensionPage({ vendor: 'Apple Computer, Inc.' });
+  closeExtensionPage(t, dom);
+  const { document, history, location, addCalendarButton } = dom.window;
+  const { dialog, footer } = addDialog(document);
+  addCalendarButton({ id: 84, name: 'Workshop',
+    beginAt: '2026-12-17T17:00:00', endAt: '2026-12-17T19:00:00' }, dialog);
+  await wait(0);
+  assert.equal(location.pathname, '/events/84');
+
+  const notes = document.createElement('p');
+  notes.textContent = 'Slides https://example.org/slides';
+  footer.before(notes);
+  const outside = document.createElement('p');
+  outside.className = 'pb-6 break-words';
+  outside.textContent = 'https://example.org/outside';
+  document.body.append(outside);
+  await wait(0);
+  assert.equal(notes.querySelector('a')?.href, 'https://example.org/slides');
+  assert.equal(outside.querySelector('a'), null);
+
+  const update = document.createTextNode('Pending');
+  notes.append(update);
+  await wait(0);
+  update.data = ' Notes https://example.org/notes';
+  await wait(0);
+  assert.deepEqual([...notes.querySelectorAll('a')].map(link => link.href),
+    ['https://example.org/slides', 'https://example.org/notes']);
+
+  history.pushState({}, '', '/exams/999');
+  notes.textContent = 'https://example.org/detail';
+  await wait(0);
+  assert.equal(notes.querySelector('a'), null);
+  dialog.remove();
+  await wait(0);
+  assert.equal(location.pathname, '/exams/999');
+});
+
+for (const [browser, vendor] of [['Chrome', 'Google Inc.'], ['Firefox', ''], ['Mac Safari', 'Apple Computer, Inc.']]) {
+  test(`${browser} offers a keyboard-accessible calendar picker and a separate copy button`, async t => {
+    let copied;
+    const dom = createExtensionPage({ vendor, clipboardWrite: async value => { copied = value; } });
+    closeExtensionPage(t, dom);
+    const { window } = dom;
+    const { dialog, footer } = addDialog(window.document);
+    const subscribe = window.document.createElement('button');
+    subscribe.textContent = 'Subscribe';
+    footer.append(subscribe);
+    const event = { id: 84, kind: 'event', name: 'Evening', location: 'Lab 1', description: 'Bring notes.',
+      beginAt: '2026-12-17T17:00:00+01:00', endAt: '2026-12-17T19:00:00+01:00' };
+    window.addCalendarButton(event, dialog);
+    const actions = footer.querySelector('.event-actions-42events');
+    const copy = actions.querySelector('button[aria-label="Copy permalink"]');
+    const toggle = actions.querySelector('button[aria-label="Add to calendar"]');
+    const menu = actions.querySelector('[role="group"]');
+    assert.ok(toggle && menu && copy);
+    assert.ok(!menu.contains(copy));
+    assert.equal(toggle.type, 'button');
+    assert.equal(toggle.tabIndex, 0);
+    const expanded = open => {
+      assert.equal(toggle.getAttribute('aria-expanded'), String(open));
+      assert.equal(menu.hidden, !open);
+    };
+    expanded(false);
+    toggle.click();
+    expanded(true);
+    const google = menu.querySelector('a[aria-label="Add to Google Calendar"]');
+    const download = menu.querySelector('a[aria-label="Download .ics"][download="42-events-84.ics"]');
+    assert.ok(google && download);
+    assert.equal(menu.querySelectorAll('a').length, 2);
+    const calendar = new URL(google.href);
+    assert.equal(calendar.origin, 'https://calendar.google.com');
+    assert.equal(calendar.searchParams.get('dates'), '20261217T160000Z/20261217T180000Z');
+    assert.equal(google.target, '_blank');
+    assert.equal(download.protocol, 'blob:');
+    const blob = window.files.get(download.href);
+    assert.match(blob.type, /^text\/calendar/);
+    const ics = (await blob.text()).replace(/\r\n /g, '');
+    assert.equal(ics.match(/^BEGIN:VEVENT\r?$/gm).length, 1);
+    assert.ok(ics.includes('DTSTART:20261217T160000Z\r\nDTEND:20261217T180000Z'));
+    assert.ok(ics.includes('URL:https://profile.intra.42.fr/events/84\r\n'));
+    assert.ok(ics.includes('SUMMARY:Evening\r\n'));
+
+    download.focus();
+    const escape = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    download.dispatchEvent(escape);
+    assert.ok(escape.defaultPrevented);
+    expanded(false);
+    assert.equal(window.document.activeElement, toggle);
+    for (const link of [download, google]) {
+      toggle.click();
+      expanded(true);
+      link.focus();
+      link.addEventListener('click', event => event.preventDefault(), { once: true });
+      link.click();
+      expanded(false);
+      assert.equal(window.document.activeElement, toggle);
+      assert.equal(footer.lastElementChild, subscribe);
+    }
+    assert.equal(copied, undefined);
+    copy.click();
+    await wait(0);
+    assert.equal(copied, 'https://profile.intra.42.fr/events/84');
+    assert.ok(window.files.has(download.href));
+    dialog.remove();
+    await wait(0);
+    assert.equal(window.files.size, 0);
+  });
+}
+
 test('touch titles keep the current tab and leave the agenda URL in its Back entry', (t) => {
   const url = 'https://profile-v3.intra.42.fr/?tab=agenda#today';
   const dom = createExtensionPage({ url, touch: true });
@@ -1011,7 +1156,7 @@ test('only packaged demos use sample permalinks and leave the document URL alone
     }, dialog);
     assert.equal(heading.querySelector('a').href, link);
     assert.equal(location.href, realPage ? link : url);
-    const calendar = new URL(footer.querySelector('a').href);
+    const calendar = new URL(footer.querySelector(realPage ? 'a[aria-label="Add to Google Calendar"]' : 'a').href);
     if (realPage) assert.ok(calendar.searchParams.get('details').endsWith(link));
     else assert.equal(calendar.protocol, 'blob:');
   }

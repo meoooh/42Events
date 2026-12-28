@@ -10,7 +10,7 @@ for (const [name, popup, api, manifest] of [
   ['Chrome', 'index.html', 'chrome', 'manifest.json'],
   ['Firefox', 'index.html', 'browser', 'manifest.json'],
   ['Safari', 'safari/Extension/popup.html', 'browser', 'safari/Extension/manifest.json'],
-  ['Mac Safari', 'safari/Mac/popup.html', 'browser', 'safari/Extension/manifest.json']
+  ['Mac Safari', 'index.html', 'browser', 'safari/Extension/manifest.json']
 ]) {
   test(name + ' popup shows the installed version and short Git revision below the links', async t => {
     const {window} = new JSDOM(file(popup), { runScripts: 'outside-only' });

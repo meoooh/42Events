@@ -75,7 +75,10 @@ class SafariTests(unittest.TestCase):
             self.assertEqual(settings["SDKROOT"], "macosx")
         with zipfile.ZipFile(mac_package) as package:
             self.assertEqual(set(package.namelist()), {"revision.txt", "manifest.json", "toolbar.svg", "icon.png", "popup.html", "index.js", "popup-version.js"})
-            self.assertEqual(package.read("popup.html"), (SAFARI / "Mac/popup.html").read_bytes())
+            popup = package.read(json.loads(package.read("manifest.json"))["action"]["default_popup"])
+            self.assertEqual(popup.replace(b'src="popup-version.js"', b'src="scripts/popup-version.js"'),
+                             (ROOT / "index.html").read_bytes())
+            self.assertEqual(package.read("popup-version.js"), (ROOT / "scripts/popup-version.js").read_bytes())
             self.assertEqual(package.read("index.js"), (ROOT / "scripts/index.js").read_bytes())
             self.assertIn(b"Google Calendar", package.read("popup.html"))
             self.assertIn(b'src="popup-version.js"', package.read("popup.html"))

@@ -48,8 +48,8 @@ private struct GuideView: View {
                 .background(scheme == .dark ? Color.white.opacity(0.07) : .white, in: RoundedRectangle(cornerRadius: 18))
                 instruction("cursorarrow", title: "In your agenda",
                             detail: "Click a time to switch between 12- and 24-hour formats. Click a date to switch between the day number and Today, D-1 or D-n. Click again to switch back. In the event pop-up, copy the link or click the title to open a new tab. Detail pages stay unchanged.")
-                instruction("calendar", title: "Google Calendar",
-                            detail: "The calendar button opens a new tab and sends Google the title, dates, location, a description excerpt and the event link. You choose whether to save it.")
+                instruction("calendar", title: "Add to calendar",
+                            detail: "Click the calendar button. Download .ics creates a file on your Mac. Google Calendar opens a draft and sends Google the title, times, location, a description excerpt and the event link. You decide whether to save.")
                 HStack(spacing: 18) {
                     Text("Independent Safari extension")
                         .foregroundStyle(.secondary)

@@ -1,7 +1,7 @@
 {
   "name": "42 Events",
-  "description": "See 42 Intra event times in your local timezone and open events in Google Calendar.",
-  "version": "1.1.12",
+  "description": "See 42 Intra events in local time, copy event links, open Google Calendar or download an .ics file.",
+  "version": "1.1.13",
   "manifest_version": 3,
   "icons": {
     "128": "icon.png"

@@ -54,7 +54,8 @@ To update later, run `brew upgrade --cask 42-events`. To uninstall, run `brew un
 
 - Click a date to switch between the day number and a countdown, like `5` and `D-8`.
 - Click a time to switch between 12-hour and 24-hour clocks.
-- Open an event to copy its link or add it to Google Calendar. Click the title to open the original event page in a new tab. The extension leaves that page unchanged.
+- Open an event to copy its link. Click the title to open the original event page in a new tab. The extension leaves that page unchanged.
+- Click 📅 and choose **Google Calendar** to review a draft or **Download .ics** to open the event in another calendar app.
 
 ## Chrome and Firefox on desktop
 
@@ -62,7 +63,7 @@ Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/eae
 
 - Click a time or time range to switch between 12-hour and 24-hour clocks. Click a date to switch between the day number and `Today`, `D-1` or a later countdown. Click again to switch back.
 - Click the title in an event dialog to open the detail page in a new tab.
-- Use the link button to copy the event URL. The calendar button sends the selected event details to Google Calendar for review. You decide whether to save it.
+- Use the link button to copy the event URL. Click 📅 in the agenda dialog and choose **Google Calendar** to review a draft or **Download .ics** to save a file locally. Open the file in your calendar app to import it.
 
 ![Desktop agenda](https://github.com/user-attachments/assets/78640749-f02d-4d2e-a3ac-9f08c14ed6cf)
 ![Desktop event details](https://github.com/user-attachments/assets/1f509e24-349d-4de6-bb46-85cfd05e45d5)
@@ -84,7 +85,7 @@ The tests cover browser behavior and the demo in jsdom, plus package contents an
 - **Safari on Mac** — Select the `42 Events` scheme and **My Mac**. Use the same team for the app and its extension. For direct distribution archive the app, sign with Developer ID, notarize it and staple the ticket before packaging with `ditto -c -k --keepParent`.
 - **Chrome** — Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select the repository root.
 
-The setup apps and extension popups show their installed version and short Git revision. Xcode and the package scripts read the current commit. For an unpacked build, run `python3 scripts/revision.py` after switching commits and reload the extension.
+Chrome, Firefox and Safari on Mac share the toolbar popup in `index.html`. The setup apps and extension popups show their installed version and short Git revision. Xcode and the package scripts read the current commit. For an unpacked build, run `python3 scripts/revision.py` after switching commits and reload the extension.
 
 The following optional commands write packages to `dist/`. The Safari ZIP contains only the web extension files. Use the Xcode project to build the iOS or macOS app and its embedded extension.
 

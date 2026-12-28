@@ -5,8 +5,11 @@
 // The bundled, offline sample must not navigate to real student events.
 const isDemo = ['file:', 'safari-web-extension:'].includes(location.protocol) &&
   location.pathname.endsWith('/demo.html') && document.documentElement.hasAttribute('data-42events-demo');
-const touchDevice = isDemo || window.matchMedia?.('(pointer: coarse)')?.matches ||
-  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// A touch-capable Windows laptop still uses the desktop calendar actions.
+// iPadOS with a trackpad can report a Mac platform and a fine pointer.
+const coarsePointer = window.matchMedia?.('(pointer: coarse)')?.matches;
+const touchDevice = isDemo || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+  (coarsePointer && !/^Win/.test(navigator.platform));
 const detailPath = /\/(?:events|exams)\/[^/]+/;
 // Safari also excludes these documents in its manifest. Check again on
 // in-page navigation, where a new document is not necessarily loaded.
@@ -136,8 +139,8 @@ function calendarNotes(description, url) {
 }
 
 const calendarFiles = new Map();
-function localCalendarLink(link, event) {
-  link.title = 'Add to Calendar';
+function localCalendarLink(link, event, eventID) {
+  link.title = touchDevice ? 'Add to Calendar' : 'Download .ics';
   link.setAttribute('aria-label', link.title);
   const start = parseEventDate(event.start);
   const end = parseEventDate(event.end);
@@ -156,8 +159,11 @@ function localCalendarLink(link, event) {
     });
     return;
   }
-  // Inline text/calendar opens the system sheet in Safari without saving
-  // a file to Downloads or sending any event content to a remote service.
+  // Keep the link inline on iOS so Safari opens the system calendar sheet.
+  if (!touchDevice) {
+    const id = String(eventID);
+    link.download = /^\d+$/.test(id) ? `42-events-${id}.ics` : '42-events.ics';
+  }
   const blob = new Blob([calendarFile(event)], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   link.href = url;
@@ -189,7 +195,7 @@ function setAlternateLabel(label, primary, alternate) {
   button.style.cssText = 'background:none;border:0;margin:0;padding:0;color:inherit;font:inherit;' +
     'text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer;' +
     'max-width:100%;overflow-wrap:anywhere';
-  if (touchDevice) {
+  if (coarsePointer || touchDevice) {
     button.style.minHeight = '44px';
     button.style.minWidth = 'min(44px,100%)';
   }
@@ -265,36 +271,54 @@ function syncDialogUrl(dialog, permalink) {
       replaceHistoryUrl(originalState, originalUrl);
     }
   };
-  const observer = new MutationObserver(() => {
-    if (!isEventDialogOpen(dialog)) restore();
+  const observer = new MutationObserver(records => {
+    if (!isEventDialogOpen(dialog)) return restore();
+    // Safari skips the document while the address bar shows a detail URL.
+    // Only linkify late content in the original, still-open agenda dialog.
+    if (leaveDetailsAlone && location.href === dialogUrl &&
+        records.some(record => record.type !== 'attributes' && dialog.contains(record.target))) {
+      linkifyEventText(dialog);
+    }
   });
   dialogUrlSessions.set(dialog, restore);
   observer.observe(document.body, {
-    childList: true, subtree: true, attributes: true,
+    childList: true, subtree: true, characterData: true, attributes: true,
     attributeFilter: ['data-state', 'hidden', 'aria-hidden', 'class', 'style']
   });
 }
 
 // Keep real tap targets in the picker. On iOS a select's change event
 // can arrive without user activation, so clipboard.writeText is rejected.
-function makeActionPicker(actions, dialog, copy, calendar) {
-  actions.style.cssText = 'position:relative;display:inline-flex;flex:none;margin-inline-end:auto;align-self:center';
+function makeActionPicker(actions, dialog, calendar, secondary) {
+  actions.style.cssText = 'position:relative;display:inline-flex;flex:none;align-self:center';
+  if (touchDevice) actions.style.marginInlineEnd = 'auto';
   const toggle = document.createElement('button');
   toggle.type = 'button';
-  toggle.textContent = '⋯';
-  toggle.setAttribute('aria-label', '42 Events actions');
+  toggle.textContent = touchDevice ? '⋯' : '📅';
+  toggle.setAttribute('aria-label', touchDevice ? '42 Events actions' : 'Add to calendar');
   toggle.setAttribute('aria-expanded', 'false');
-  toggle.style.cssText = 'display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;' +
-    'cursor:pointer;background:transparent;color:inherit;border:1px solid #94a3b866;border-radius:7px;' +
-    'font:600 23px/1 system-ui;touch-action:manipulation';
+  toggle.style.cssText = 'display:grid;place-items:center;padding:0;cursor:pointer;background:transparent;' +
+    'color:inherit;touch-action:manipulation';
+  if (touchDevice) {
+    toggle.style.cssText += 'min-width:44px;min-height:44px;border:1px solid #94a3b866;border-radius:7px;font:600 23px/1 system-ui';
+  } else {
+    toggle.className = 'text-4xl';
+    toggle.title = 'Add to calendar';
+    toggle.style.cssText += 'border:0;width:1.2em;height:1.2em';
+  }
   const menu = document.createElement('span');
   menu.hidden = true;
   menu.setAttribute('role', 'group');
   menu.setAttribute('aria-label', '42 Events');
-  menu.style.cssText = 'position:absolute;bottom:calc(100% + 6px);left:0;z-index:10;' +
+  menu.style.cssText = 'position:absolute;bottom:calc(100% + 6px);z-index:10;' +
     'background:Canvas;color:CanvasText;box-shadow:0 4px 24px #0002,0 1px 5px #0001;' +
     'width:min(219px,72vw);border:1px solid #94a3b844;border-radius:16px;padding:4px;' +
     'max-height:60dvh;overflow:auto;box-sizing:border-box';
+  if (touchDevice) menu.style.left = '0';
+  else {
+    menu.style.right = '0';
+    menu.style.borderRadius = '10px';
+  }
   const itemStyle = 'display:flex;align-items:center;justify-content:space-between;gap:12px;' +
     'background:transparent;color:inherit;cursor:pointer;padding:8px 12px;border:0;text-align:left;' +
     'text-decoration:none;font:400 16px/1.3 system-ui;width:100%;min-height:46px;box-sizing:border-box';
@@ -302,6 +326,13 @@ function makeActionPicker(actions, dialog, copy, calendar) {
     control.textContent = label;
     control.className = '';
     control.style.cssText = itemStyle;
+    if (!touchDevice) {
+      control.style.fontSize = '14px';
+      control.style.minHeight = '38px';
+      control.style.borderRadius = '6px';
+      control.addEventListener('pointerenter', () => { control.style.background = '#94a3b826'; });
+      control.addEventListener('pointerleave', () => { control.style.background = 'transparent'; });
+    }
     const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     icon.setAttribute('aria-hidden', 'true');
     icon.setAttribute('viewBox', '0 0 24 24');
@@ -313,9 +344,14 @@ function makeActionPicker(actions, dialog, copy, calendar) {
     control.append(icon);
     menu.append(control);
   }
-  item(calendar, 'Add to Calendar', 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M8 3v4m8-4v4M12 13v5m-2.5-2.5h5');
-  item(copy, 'Copy link', 'M10 14l4-4M7 10l-2 2a5 5 0 0 0 7 7l2-2M10 7l2-2a5 5 0 0 1 7 7l-2 2');
-  copy.style.borderTop = '1px solid #94a3b844';
+  item(calendar, touchDevice ? 'Add to Calendar' : 'Google Calendar',
+    'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M8 3v4m8-4v4M12 13v5m-2.5-2.5h5');
+  if (touchDevice) {
+    item(secondary, 'Copy link', 'M10 14l4-4M7 10l-2 2a5 5 0 0 0 7 7l2-2M10 7l2-2a5 5 0 0 1 7 7l-2 2');
+    secondary.style.borderTop = '1px solid #94a3b844';
+  } else {
+    item(secondary, 'Download .ics', 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4');
+  }
   actions.append(toggle, menu);
 
   function close() {
@@ -332,7 +368,17 @@ function makeActionPicker(actions, dialog, copy, calendar) {
     toggle.setAttribute('aria-expanded', 'true');
     dialog.addEventListener('pointerdown', outside, true);
   });
-  menu.addEventListener('click', close);
+  if (!touchDevice) {
+    // WebKit can focus the parent dialog on mouse down, closing the picker
+    // before the link receives its click. Preserve keyboard focus until then.
+    menu.addEventListener('mousedown', event => {
+      if (event.button === 0) event.preventDefault();
+    });
+  }
+  menu.addEventListener('click', () => {
+    close();
+    if (!touchDevice) toggle.focus({ preventScroll: true });
+  });
   actions.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || menu.hidden) return;
     event.stopPropagation();
@@ -386,7 +432,11 @@ function addCalendarButton(eventObj, dialog = document.querySelector('div[role="
   const actions = document.createElement('span');
   actions.className = 'event-actions-42events';
   actions.style.cssText = 'display:inline-flex;align-items:center;gap:8px';
-  const calendarLink = document.createElement('a');
+  const localLink = document.createElement('a');
+  localCalendarLink(localLink, {
+    title: eventObj.name, location: eventObj.location ?? '', url: permalink,
+    notes: String(eventObj.description ?? '').trim(), start: eventObj.beginAt, end: eventObj.endAt
+  }, eventObj.id);
   const copyButton = document.createElement('button');
   copyButton.type = 'button';
   copyButton.className = 'text-4xl';
@@ -396,11 +446,7 @@ function addCalendarButton(eventObj, dialog = document.querySelector('div[role="
   copyButton.setAttribute('aria-label', 'Copy permalink');
   let picker;
   if (touchDevice) {
-    localCalendarLink(calendarLink, {
-      title: eventObj.name, location: eventObj.location ?? '', url: permalink,
-      notes: String(eventObj.description ?? '').trim(), start: eventObj.beginAt, end: eventObj.endAt
-    });
-    picker = makeActionPicker(actions, dialog, copyButton, calendarLink);
+    picker = makeActionPicker(actions, dialog, localLink, copyButton);
     // The profile locks page scrolling under its fixed dialog. Keep the
     // footer reachable in landscape and when the title takes several lines.
     const layout = getComputedStyle(dialog);
@@ -427,13 +473,14 @@ function addCalendarButton(eventObj, dialog = document.querySelector('div[role="
       action: 'TEMPLATE', dates: convertDate(eventObj.beginAt) + '/' + convertDate(eventObj.endAt),
       details: description, location: eventObj.location ?? '', text: eventObj.name
     });
-    calendarLink.className = 'text-4xl';
+    const calendarLink = document.createElement('a');
     calendarLink.href = 'https://calendar.google.com/calendar/render?' + queryParams;
     calendarLink.target = '_blank';
     calendarLink.rel = 'noopener noreferrer';
-    calendarLink.textContent = '📅';
     calendarLink.setAttribute('aria-label', 'Add to Google Calendar');
-    actions.append(copyButton, calendarLink);
+    const calendarActions = document.createElement('span');
+    makeActionPicker(calendarActions, dialog, calendarLink, localLink);
+    actions.append(copyButton, calendarActions);
   }
   let feedbackTimer;
   copyButton.addEventListener('click', async () => {

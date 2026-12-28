@@ -93,12 +93,6 @@
           "target-membership": [
             "42 Events/resources"
           ]
-        },
-        {
-          "path": "popup.html",
-          "target-membership": [
-            "42 Events Extension/resources"
-          ]
         }
       ]
     },
@@ -394,6 +388,21 @@
         "resources",
         {
           "kind": "script",
+          "name": "Bundle desktop toolbar popup",
+          "input-paths": [
+            "$(SRCROOT)/../index.html"
+          ],
+          "output-paths": [
+            "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/popup.html"
+          ],
+          "shell": "/bin/sh",
+          "script": [
+            "set -eu",
+            "sed 's|scripts/popup-version.js|popup-version.js|g' \"$SCRIPT_INPUT_FILE_0\" > \"$SCRIPT_OUTPUT_FILE_0\""
+          ]
+        },
+        {
+          "kind": "script",
           "name": "Record Git revision",
           "input-paths": [
             "$(SRCROOT)/../.git"
@@ -502,7 +511,7 @@
     "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
     "VALIDATE_PRODUCT[config=Release]": "YES",
     "MARKETING_VERSION": "1.0.0",
-    "CURRENT_PROJECT_VERSION": "6"
+    "CURRENT_PROJECT_VERSION": "7"
   },
   "last-upgrade": "27.3",
   "last-swift-update": "27.3"

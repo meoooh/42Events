@@ -32,6 +32,11 @@ def package(macos=False):
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in extension_files(project["files"], target):
             archive.write(path, path.name)
+        if macos:
+            # Xcode puts both desktop scripts at the root of the Safari bundle.
+            popup = (ROOT / "index.html").read_bytes()
+            archive.writestr(manifest["action"]["default_popup"],
+                             popup.replace(b"scripts/popup-version.js", b"popup-version.js"))
         archive.writestr("revision.txt", revision() + "\n")
     return output
 
