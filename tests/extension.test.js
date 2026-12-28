@@ -437,7 +437,7 @@ test('adds one correctly converted Google Calendar link to both event and exam d
     assert.equal(calendarUrl.searchParams.get('text'), title);
     assert.equal(calendarUrl.searchParams.get('dates'), '20261217T160000Z/20261217T180000Z');
     assert.equal(calendarUrl.searchParams.get('details'), 'Bring your laptop and notes.');
-    assert.equal(calendarUrl.searchParams.get('location'), 'FabLab (Dirt Lab)');
+    assert.equal(calendarUrl.searchParams.has('location'), false, 'unknown room must not be invented');
 
     addCalendarButtonForDetailPage();
     assert.equal(document.querySelectorAll('#calendar-link-42events').length, 1);
