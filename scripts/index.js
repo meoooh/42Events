@@ -1,17 +1,18 @@
-/**
- * Waits for an element to appear in the DOM, then runs a callback.
- * @param {string} selector - CSS selector for the element.
- * @param {Function} callback - Function to call when the element appears.
- */
-function waitForElement(selector, callback) {
-  const interval = setInterval(() => {
-    const appElement = document.getElementsByClassName("App")[0];
-    if (document.querySelector(selector) && appElement && Object.keys(appElement)[0]) {
-      clearInterval(interval);
-      callback();
-    }
-  }, 100);
-}
+// MAIN-world access is needed for Intra's React event context. Keep helpers private.
+(() => {
+'use strict';
+
+// The bundled, offline sample must not navigate to real student events.
+const isDemo = ['file:', 'safari-web-extension:'].includes(location.protocol) &&
+  location.pathname.endsWith('/demo.html') && document.documentElement.hasAttribute('data-42events-demo');
+const touchDevice = isDemo || window.matchMedia?.('(pointer: coarse)')?.matches ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const detailPath = /\/(?:events|exams)\/[^/]+/;
+// Safari also excludes these documents in its manifest. Check again on
+// in-page navigation, where a new document is not necessarily loaded.
+const leaveDetailsAlone = touchDevice || navigator.vendor === 'Apple Computer, Inc.';
+const skipDetail = () => leaveDetailsAlone && detailPath.test(location.pathname);
+if (skipDetail()) return;
 
 /** Link plain web URLs without reparsing HTML or changing existing anchors. */
 function linkifyEventText(root) {
@@ -63,20 +64,17 @@ function linkifyEventText(root) {
 
 /** Handle announcement banners, asynchronously opened dialogs and event pages. */
 function linkifyVisibleEvents() {
+  if (skipDetail()) return;
   // Profile announcements contain plain text URLs, including on the home page.
   document.querySelectorAll('.border-b-2.border-legacy-main p').forEach(linkifyEventText);
   document.querySelectorAll('div[role="dialog"]').forEach(linkifyEventText);
-  if (!/\/(?:events|exams)\/[^/]+/.test(window.location.pathname)) return;
+  if (!detailPath.test(location.pathname)) return;
   document.querySelectorAll('.pb-6.break-words').forEach(description => {
     linkifyEventText(description);
     // The event metadata (including location) appears immediately above the body.
     if (description.previousElementSibling) linkifyEventText(description.previousElementSibling);
   });
 }
-
-const eventLinkObserver = new MutationObserver(linkifyVisibleEvents);
-eventLinkObserver.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-linkifyVisibleEvents();
 
 /**
  * Converts a date string to the format YYYYMMDDTHHmm00Z for Google Calendar.
@@ -96,7 +94,77 @@ function parseEventDate(value) {
   return new Date(/(?:Z|[+-]\d{2}:?\d{2})$/i.test(value) ? value : value + 'Z');
 }
 
-/** Keep the browser's clock format visible and use the other one on hover. */
+// RFC 5545 TEXT escapes keep event content inside its property. Fold at
+// 75 UTF-8 octets (including the continuation space), never inside a character.
+function icalText(value) {
+  return String(value ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')
+    .replace(/[\\;,]/g, '\\$&').replace(/\r\n|\r|\n/g, '\\n');
+}
+function foldCalendarLine(line) {
+  let bytes = 0;
+  let result = '';
+  for (const char of line) {
+    const code = char.codePointAt(0);
+    const size = code < 128 ? 1 : code < 2048 ? 2 : code < 65536 ? 3 : 4;
+    if (bytes + size > 75) {
+      result += '\r\n ';
+      bytes = 1;
+    }
+    result += char;
+    bytes += size;
+  }
+  return result;
+}
+
+function calendarFile(event) {
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//42 Events//Intra agenda//EN',
+    'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+    'UID:' + icalText(event.url), 'DTSTAMP:' + convertDate(new Date()),
+    'DTSTART:' + convertDate(event.start), 'DTEND:' + convertDate(event.end),
+    'SUMMARY:' + icalText(event.title), 'LOCATION:' + icalText(event.location),
+    'DESCRIPTION:' + icalText(event.notes), 'URL:' + event.url,
+    'END:VEVENT', 'END:VCALENDAR', ''
+  ].map(foldCalendarLine).join('\r\n');
+}
+
+function calendarNotes(description, url) {
+  const text = String(description ?? '').replace(/\r\n?/g, '\n').trim();
+  const characters = Array.from(text);
+  const preview = characters.length > 200 ? characters.slice(0, 200).join('').trimEnd() + '…' : text;
+  return [preview, 'See Detail: ' + url].filter(Boolean).join('\n\n');
+}
+
+const calendarFiles = new Map();
+function localCalendarLink(link, event) {
+  link.title = 'Add to Calendar';
+  link.setAttribute('aria-label', link.title);
+  const start = parseEventDate(event.start);
+  const end = parseEventDate(event.end);
+  if (!(end > start)) {
+    link.setAttribute('aria-disabled', 'true');
+    link.title = 'Start or end time unavailable';
+    return;
+  }
+  event = { ...event, notes: calendarNotes(event.notes, event.url) };
+  const bridge = isDemo && location.protocol === 'file:' && window.webkit?.messageHandlers?.previewEvent;
+  if (bridge) {
+    link.href = '#';
+    link.addEventListener('click', e => {
+      e.preventDefault();
+      bridge.postMessage({ ...event, start: start.toISOString(), end: end.toISOString() });
+    });
+    return;
+  }
+  // Inline text/calendar opens the system sheet in Safari without saving
+  // a file to Downloads or sending any event content to a remote service.
+  const blob = new Blob([calendarFile(event)], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  calendarFiles.set(link, url);
+}
+
+/** Start in the browser's clock format and offer the opposite format. */
 function eventTimeFormatters() {
   const options = { hour: '2-digit', minute: '2-digit' };
   const time = new Intl.DateTimeFormat(undefined, options);
@@ -105,6 +173,38 @@ function eventTimeFormatters() {
     ...options, timeZone, hourCycle: hour12 ? 'h23' : 'h12'
   });
   return { time, alternate };
+}
+
+// A native button handles keyboard, mouse and touch without opening the card.
+function setAlternateLabel(label, primary, alternate) {
+  label.removeAttribute('title');
+  if (!alternate || label.closest('button, a, [role="button"]')) {
+    label.textContent = primary;
+    return;
+  }
+
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'event-alternate-42events';
+  button.style.cssText = 'background:none;border:0;margin:0;padding:0;color:inherit;font:inherit;' +
+    'text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer;' +
+    'max-width:100%;overflow-wrap:anywhere';
+  if (touchDevice) {
+    button.style.minHeight = '44px';
+    button.style.minWidth = 'min(44px,100%)';
+  }
+  let showAlternate = false;
+  function render() {
+    button.textContent = showAlternate ? alternate : primary;
+    button.setAttribute('aria-label', `${button.textContent}. Show ${showAlternate ? primary : alternate}`);
+  }
+  render();
+  button.addEventListener('click', event => {
+    event.stopPropagation();
+    showAlternate = !showAlternate;
+    render();
+  });
+  label.replaceChildren(button);
 }
 
 /** Emphasize the start/end times in the existing dialog date line. */
@@ -125,8 +225,7 @@ function updateDialogTime(eventObj, dialog = document.querySelector('div[role="d
   const formatRange = (formatter) => `${formatter.format(start)}–${endDate}${formatter.format(end)}`;
   const range = document.createElement('strong');
   range.style.cssText = 'font-weight:700;font-size:16px;font-variant-numeric:tabular-nums';
-  range.textContent = formatRange(time);
-  range.title = formatRange(alternate);
+  setAlternateLabel(range, formatRange(time), formatRange(alternate));
   dateLine.replaceChildren(document.createTextNode(`${date.format(start)} · `), range);
 }
 
@@ -137,43 +236,126 @@ function isEventDialogOpen(dialog) {
     dialog.checkVisibility?.({ checkVisibilityCSS: true }) !== false;
 }
 
+// WebKit can throttle history updates. The links should still work when it does.
+function replaceHistoryUrl(state, url) {
+  try {
+    window.history.replaceState(state, '', url);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Show the dialog's permalink without navigating away from the list. */
 const dialogUrlSessions = new WeakMap();
+let returningToAgenda;
 function syncDialogUrl(dialog, permalink) {
   if (dialogUrlSessions.has(dialog)) return;
   const originalUrl = window.location.href;
   const originalState = window.history.state;
   // History URLs must stay on the current origin, including profile-v3.
   const dialogUrl = new URL(new URL(permalink).pathname, window.location.origin).href;
-  window.history.replaceState(originalState, '', dialogUrl);
-  currentUrl = dialogUrl;
+  if (!replaceHistoryUrl(originalState, dialogUrl)) return;
 
-  const observer = new MutationObserver(() => {
-    if (isEventDialogOpen(dialog)) return;
+  const restore = () => {
     observer.disconnect();
     dialogUrlSessions.delete(dialog);
     // Do not undo a real navigation that happened while the dialog was open.
     if (window.location.href === dialogUrl) {
-      window.history.replaceState(originalState, '', originalUrl);
-      currentUrl = originalUrl;
+      replaceHistoryUrl(originalState, originalUrl);
     }
+  };
+  const observer = new MutationObserver(() => {
+    if (!isEventDialogOpen(dialog)) restore();
   });
-  dialogUrlSessions.set(dialog, observer);
+  dialogUrlSessions.set(dialog, restore);
   observer.observe(document.body, {
     childList: true, subtree: true, attributes: true,
     attributeFilter: ['data-state', 'hidden', 'aria-hidden', 'class', 'style']
   });
 }
 
+// Keep real tap targets in the picker. On iOS a select's change event
+// can arrive without user activation, so clipboard.writeText is rejected.
+function makeActionPicker(actions, dialog, copy, calendar) {
+  actions.style.cssText = 'position:relative;display:inline-flex;flex:none;margin-inline-end:auto;align-self:center';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.textContent = '⋯';
+  toggle.setAttribute('aria-label', '42 Events actions');
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.style.cssText = 'display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;' +
+    'cursor:pointer;background:transparent;color:inherit;border:1px solid #94a3b866;border-radius:7px;' +
+    'font:600 23px/1 system-ui;touch-action:manipulation';
+  const menu = document.createElement('span');
+  menu.hidden = true;
+  menu.setAttribute('role', 'group');
+  menu.setAttribute('aria-label', '42 Events');
+  menu.style.cssText = 'position:absolute;bottom:calc(100% + 6px);left:0;z-index:10;' +
+    'background:Canvas;color:CanvasText;box-shadow:0 4px 24px #0002,0 1px 5px #0001;' +
+    'width:min(219px,72vw);border:1px solid #94a3b844;border-radius:16px;padding:4px;' +
+    'max-height:60dvh;overflow:auto;box-sizing:border-box';
+  const itemStyle = 'display:flex;align-items:center;justify-content:space-between;gap:12px;' +
+    'background:transparent;color:inherit;cursor:pointer;padding:8px 12px;border:0;text-align:left;' +
+    'text-decoration:none;font:400 16px/1.3 system-ui;width:100%;min-height:46px;box-sizing:border-box';
+  function item(control, label, path) {
+    control.textContent = label;
+    control.className = '';
+    control.style.cssText = itemStyle;
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.style.cssText = 'flex:none;width:20px;height:20px;fill:none;stroke:currentColor;' +
+      'stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round';
+    const shape = document.createElementNS(icon.namespaceURI, 'path');
+    shape.setAttribute('d', path);
+    icon.append(shape);
+    control.append(icon);
+    menu.append(control);
+  }
+  item(calendar, 'Add to Calendar', 'M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2ZM3 10h18M8 3v4m8-4v4M12 13v5m-2.5-2.5h5');
+  item(copy, 'Copy link', 'M10 14l4-4M7 10l-2 2a5 5 0 0 0 7 7l2-2M10 7l2-2a5 5 0 0 1 7 7l-2 2');
+  copy.style.borderTop = '1px solid #94a3b844';
+  actions.append(toggle, menu);
+
+  function close() {
+    menu.hidden = true;
+    toggle.setAttribute('aria-expanded', 'false');
+    dialog.removeEventListener('pointerdown', outside, true);
+  }
+  function outside(event) {
+    if (!actions.contains(event.target)) close();
+  }
+  toggle.addEventListener('click', () => {
+    if (!menu.hidden) return close();
+    menu.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    dialog.addEventListener('pointerdown', outside, true);
+  });
+  menu.addEventListener('click', close);
+  actions.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || menu.hidden) return;
+    event.stopPropagation();
+    event.preventDefault();
+    close();
+    toggle.focus({ preventScroll: true });
+  });
+  actions.addEventListener('focusout', event => {
+    if (event.relatedTarget && !actions.contains(event.relatedTarget)) close();
+  });
+  return toggle;
+}
+
 /**
- * Adds a Google Calendar button to the event dialog.
+ * Adds the link and calendar actions to the event dialog.
  * @param {Object} eventObj - Event data.
  */
 function addCalendarButton(eventObj, dialog = document.querySelector('div[role="dialog"]')) {
   updateDialogTime(eventObj, dialog);
   if (!dialog) return;
-  const permalink = `https://profile.intra.42.fr/${eventObj.kind === 'exam' ? 'exams' : 'events'}/${encodeURIComponent(eventObj.id)}`;
-  syncDialogUrl(dialog, permalink);
+  const path = `${eventObj.kind === 'exam' ? 'exams' : 'events'}/${encodeURIComponent(eventObj.id)}`;
+  const permalink = isDemo ? `https://example.org/#${path}` : `https://profile.intra.42.fr/${path}`;
+  if (!isDemo) syncDialogUrl(dialog, permalink);
   const heading = dialog.querySelector('h4');
   if (heading) {
     let titleLink = heading.querySelector('.event-permalink-42events');
@@ -181,26 +363,23 @@ function addCalendarButton(eventObj, dialog = document.querySelector('div[role="
       titleLink = document.createElement('a');
       titleLink.className = 'event-permalink-42events';
       titleLink.style.cssText = 'color:inherit;text-decoration:none;cursor:pointer';
+      if (touchDevice && !isDemo) {
+        titleLink.addEventListener('click', event => {
+          // A normal tap should leave the agenda URL as Safari's Back entry.
+          // Leave long-press and modified clicks to the browser.
+          if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
+              event.ctrlKey || event.shiftKey || event.altKey) return;
+          dialogUrlSessions.get(dialog)?.();
+          returningToAgenda = dialog;
+        });
+      }
       titleLink.append(...heading.childNodes);
       heading.append(titleLink);
     }
     titleLink.href = permalink;
-    titleLink.target = '_blank';
+    titleLink.target = touchDevice ? '_self' : '_blank';
     titleLink.rel = 'noopener noreferrer';
   }
-  const description =
-    Array.from(String(eventObj.description ?? '').trim().replaceAll('\r', ''))
-      .slice(0, 200).join('') + '...\n\nSee Detail: ' +
-    permalink;
-
-  const queryParams = new URLSearchParams({
-    action: "TEMPLATE",
-    dates: `${convertDate(eventObj.beginAt)}/${convertDate(eventObj.endAt)}`,
-    details: description,
-    location: eventObj.location,
-    text: eventObj.name
-  }).toString();
-
   const footer = dialog.querySelector('.justify-end');
   if (!footer) return;
   footer.querySelector('.event-actions-42events')?.remove();
@@ -208,12 +387,6 @@ function addCalendarButton(eventObj, dialog = document.querySelector('div[role="
   actions.className = 'event-actions-42events';
   actions.style.cssText = 'display:inline-flex;align-items:center;gap:8px';
   const calendarLink = document.createElement('a');
-  calendarLink.className = 'text-4xl';
-  calendarLink.href = `https://calendar.google.com/calendar/render?${queryParams}`;
-  calendarLink.target = '_blank';
-  calendarLink.rel = 'noopener noreferrer';
-  calendarLink.textContent = '📅';
-  calendarLink.setAttribute('aria-label', 'Add to Google Calendar');
   const copyButton = document.createElement('button');
   copyButton.type = 'button';
   copyButton.className = 'text-4xl';
@@ -221,32 +394,77 @@ function addCalendarButton(eventObj, dialog = document.querySelector('div[role="
   copyButton.textContent = '🔗';
   copyButton.title = 'Copy permalink';
   copyButton.setAttribute('aria-label', 'Copy permalink');
+  let picker;
+  if (touchDevice) {
+    localCalendarLink(calendarLink, {
+      title: eventObj.name, location: eventObj.location ?? '', url: permalink,
+      notes: String(eventObj.description ?? '').trim(), start: eventObj.beginAt, end: eventObj.endAt
+    });
+    picker = makeActionPicker(actions, dialog, copyButton, calendarLink);
+    // The profile locks page scrolling under its fixed dialog. Keep the
+    // footer reachable in landscape and when the title takes several lines.
+    const layout = getComputedStyle(dialog);
+    if (layout.position === 'fixed') {
+      const top = Math.max(0, parseFloat(layout.top) || 0);
+      if (layout.maxHeight === 'none') {
+        dialog.style.maxHeight = `calc(100dvh - ${top + 8}px - env(safe-area-inset-bottom, 0px))`;
+      }
+      dialog.style.overflowY = 'auto';
+      // On return from Calendar, Safari expands its toolbar. WebKit otherwise
+      // keeps the full 384px description row and clips the bottom controls.
+      const body = dialog.querySelector(':scope > .overflow-x-scroll.max-h-96');
+      if (body && layout.display === 'grid' && footer.parentElement === dialog) {
+        body.style.minHeight = '0';
+        body.style.overflowY = 'auto';
+        dialog.style.gridTemplateRows = Array.from(dialog.children,
+          row => row === body ? 'minmax(0, 1fr)' : 'max-content').join(' ');
+      }
+    }
+  } else {
+    const description = Array.from(String(eventObj.description ?? '').trim().replaceAll('\r', ''))
+      .slice(0, 200).join('') + '...\n\nSee Detail: ' + permalink;
+    const queryParams = new URLSearchParams({
+      action: 'TEMPLATE', dates: convertDate(eventObj.beginAt) + '/' + convertDate(eventObj.endAt),
+      details: description, location: eventObj.location ?? '', text: eventObj.name
+    });
+    calendarLink.className = 'text-4xl';
+    calendarLink.href = 'https://calendar.google.com/calendar/render?' + queryParams;
+    calendarLink.target = '_blank';
+    calendarLink.rel = 'noopener noreferrer';
+    calendarLink.textContent = '📅';
+    calendarLink.setAttribute('aria-label', 'Add to Google Calendar');
+    actions.append(copyButton, calendarLink);
+  }
   let feedbackTimer;
   copyButton.addEventListener('click', async () => {
     clearTimeout(feedbackTimer);
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      copyButton.animate(
+    if (!picker && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+      copyButton.animate?.(
         [{ transform: 'scale(1)' }, { transform: 'scale(0.85)' }, { transform: 'scale(1)' }],
         { duration: 180, easing: 'ease-out' }
       );
     }
     try {
       await navigator.clipboard.writeText(permalink);
-      copyButton.textContent = '✅';
+      if (picker) picker.textContent = '✓';
+      else copyButton.textContent = '✅';
       copyButton.title = 'Permalink copied';
       copyButton.setAttribute('aria-label', 'Permalink copied');
     } catch (error) {
-      copyButton.textContent = '🔗';
+      if (picker) picker.textContent = '!';
       copyButton.title = 'Could not copy permalink. Please try again.';
       copyButton.setAttribute('aria-label', copyButton.title);
     }
+    picker?.setAttribute('aria-label', copyButton.title);
     feedbackTimer = setTimeout(() => {
-      copyButton.textContent = '🔗';
+      if (picker) {
+        picker.textContent = '⋯';
+        picker.setAttribute('aria-label', '42 Events actions');
+      } else copyButton.textContent = '🔗';
       copyButton.title = 'Copy permalink';
       copyButton.setAttribute('aria-label', 'Copy permalink');
-    }, 500);
+    }, picker ? 1500 : 500);
   });
-  actions.append(copyButton, calendarLink);
   footer.prepend(actions);
 }
 
@@ -312,79 +530,49 @@ function parseDateAndDuration(dateText, durationText, defaultDurationMinutes = 6
   return { startDate, endDate };
 }
 
-/**
- * Adds Google Calendar button for exams/events pages
- */
+// Legacy detail pages may reuse the same elements across SPA navigations.
+let detailLink;
+let detailContent;
 function addCalendarButtonForDetailPage() {
-  // Only run on exams/events pages
-  if (!window.location.href.includes('/exams/') && !window.location.href.includes('/events/')) {
+  if (leaveDetailsAlone) return;
+  const subscribe = detailPath.test(location.pathname) && Array.from(document.querySelectorAll('a[href*="/events_users"]'))
+    .find(link => link.textContent.includes('Subscribe') && !link.closest('[role="dialog"]'));
+  if (!subscribe) {
+    detailLink?.remove();
+    detailLink = detailContent = undefined;
     return;
   }
 
-  const addButton = () => {
-    // Check if already added
-    if (document.getElementById('calendar-link-42events')) {
-      return;
-    }
+  const textFrom = (selector, separator = '') => Array.from(document.querySelectorAll(selector))
+    .filter(element => !element.closest('[role="dialog"]'))
+    .map(element => element.textContent).join(separator).trim();
+  const title = textFrom('h4') || 'Event';
+  const dateText = textFrom('small', ' ');
+  const description = textFrom('.pb-6.break-words');
+  const content = JSON.stringify([location.pathname, title, dateText, description]);
+  if (detailLink?.nextElementSibling === subscribe && detailContent === content) return;
 
-    // Find Subscribe button exactly as shown
-    const subscribeBtn = Array.from(document.querySelectorAll('a[href*="/events_users"]'))
-      .find((link) => link.textContent.includes('Subscribe'));
-    if (!subscribeBtn) return;
+  detailLink?.remove();
+  const dates = parseDateAndDuration(dateText, dateText, 120);
+  if (!dates) return;
 
-    // Extract event data
-    const textFrom = (selector, separator = '') =>
-      Array.from(document.querySelectorAll(selector), (element) => element.textContent ?? '').join(separator).trim();
-    const title = textFrom('h4') || 'Event';
-    const dateText = textFrom('small', ' ');
-    const description = textFrom('.pb-6.break-words');
-    // Legacy detail pages do not expose an event location through our parser.
-    // Leave it unset rather than sending an unrelated room to Calendar.
-
-    // Parse date
-    const dateMatch = dateText.match(/(\w+ \d+, \d+ at \d+:\d+)/);
-    const dateStr = dateMatch ? dateMatch[1] : '';
-    const dateInfo = parseDateAndDuration(dateStr, dateText, 120);
-    if (!dateInfo) return;
-
-    // Format for Google Calendar
-    const formatDate = (date) => date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-
-    // Build calendar URL
-    const queryParams = new URLSearchParams({
-      action: 'TEMPLATE',
-      text: title,
-      dates: `${formatDate(dateInfo.startDate)}/${formatDate(dateInfo.endDate)}`,
-      details: description
-    }).toString();
-
-    // Build the link with DOM APIs so page text is never parsed as HTML.
-    const calendarLink = document.createElement('a');
-    calendarLink.id = 'calendar-link-42events';
-    calendarLink.className = 'btn';
-    calendarLink.href = `https://calendar.google.com/calendar/render?${queryParams}`;
-    calendarLink.target = '_blank';
-    calendarLink.rel = 'noopener noreferrer';
-    calendarLink.style.fontSize = '2.5em';
-    calendarLink.title = 'Add to Google Calendar';
-    calendarLink.textContent = '📅';
-    subscribeBtn.before(calendarLink);
-
-    console.log('Calendar button added!');
-  };
-
-  // Try adding button with retries
-  const addButtonAfterPageLoad = () => {
-    addButton();
-    setTimeout(addButton, 500);
-    setTimeout(addButton, 1000);
-    setTimeout(addButton, 2000);
-  };
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', addButtonAfterPageLoad, { once: true });
-  } else {
-    addButtonAfterPageLoad();
-  }
+  // Location isn't exposed in the legacy metadata. Don't send an unrelated room.
+  detailContent = content;
+  detailLink = document.createElement('a');
+  detailLink.id = 'calendar-link-42events';
+  detailLink.className = 'btn';
+  const query = new URLSearchParams({
+    action: 'TEMPLATE', text: title, details: description,
+    dates: convertDate(dates.startDate) + '/' + convertDate(dates.endDate)
+  });
+  detailLink.href = 'https://calendar.google.com/calendar/render?' + query;
+  detailLink.target = '_blank';
+  detailLink.rel = 'noopener noreferrer';
+  detailLink.style.fontSize = '2.5em';
+  detailLink.title = 'Add to Google Calendar';
+  detailLink.setAttribute('aria-label', detailLink.title);
+  detailLink.textContent = '📅';
+  subscribe.before(detailLink);
 }
 
 // An asynchronous event dialog belongs to the most recent agenda click.
@@ -399,6 +587,10 @@ function waitForEventDialog(button, eventObj) {
   const alreadyOpen = new Set(openDialogs());
   let checks = 0;
   pendingDialogInterval = setInterval(() => {
+    if (skipDetail()) {
+      clearInterval(pendingDialogInterval);
+      return;
+    }
     const dialogs = openDialogs().filter(dialog => {
       if (controls.length ? !controls.includes(dialog.id) : alreadyOpen.has(dialog)) return false;
       const heading = dialog.querySelector('h4');
@@ -429,104 +621,144 @@ function relativeEventDayLabel(eventDate, currentDate = new Date()) {
   return daysUntil === 1 ? 'D-1' : null;
 }
 
-/** Return a countdown tooltip for future events after tomorrow. */
-function relativeEventDayTooltip(eventDate, currentDate = new Date()) {
+/** Return a countdown for future events after tomorrow. */
+function laterEventCountdown(eventDate, currentDate = new Date()) {
   const daysUntil = daysUntilLocalEventDate(eventDate, currentDate);
   return daysUntil > 1 ? `D-${daysUntil}` : null;
 }
 
-// The agenda can be replaced or extended without a full page reload.
-const enhancedCards = new WeakSet();
-const enhancedButtons = new WeakSet();
-const agendaButtonSelector = 'button.text-white[aria-haspopup="dialog"]';
-
-function enhanceAgenda() {
-  const appElement = document.getElementsByClassName("App")[0];
-  const reactKey = appElement && Object.keys(appElement)[0];
-  if (!reactKey) return;
-  const { time, alternate } = eventTimeFormatters();
-
-  Array.from(document.getElementsByClassName("clear-both")).forEach((el) => {
-    if (enhancedCards.has(el)) return;
-    const ftEvent = el[reactKey]?.child?.dependencies?.firstContext?.memoizedValue?.event;
-    if (!ftEvent) return;
-    const beginAt = parseEventDate(ftEvent.beginAt);
-
-    const dateColumn = el.querySelector("div.w-20.pt-2.pb-4.flex-shrink-0");
-    if (dateColumn && Number.isFinite(beginAt.getTime())) {
-      const dayLabel = Array.from(dateColumn.children)
-        .find((child) => /^\d{1,2}$/.test(child.textContent.trim()));
-      const relativeDayLabel = relativeEventDayLabel(beginAt);
-      if (dayLabel) {
-        if (relativeDayLabel) {
-          dayLabel.title = String(beginAt.getDate());
-          dayLabel.textContent = relativeDayLabel;
-        } else {
-          const countdownTooltip = relativeEventDayTooltip(beginAt);
-          if (countdownTooltip) dayLabel.title = countdownTooltip;
-        }
-      }
-
-      const timeLabel = document.createElement('div');
-      timeLabel.className = 'font-bold';
-      timeLabel.textContent = time.format(beginAt);
-      timeLabel.title = alternate.format(beginAt);
-      dateColumn.append(timeLabel);
-      enhancedCards.add(el);
-    }
-
-    // Emphasize the registration badge in the event list.
-    const statusBadge = el.querySelector(':scope > .absolute.uppercase');
-    if (statusBadge?.textContent.trim().toLowerCase() === 'registered') {
-      statusBadge.textContent = `✅ ${statusBadge.textContent.trim()}`;
-      statusBadge.style.fontWeight = '700';
-    }
-  });
-
-  // Attach click handlers after processing the event cards.
-  document.querySelectorAll(agendaButtonSelector).forEach((button) => {
-    if (enhancedButtons.has(button)) return;
-    enhancedButtons.add(button);
-    // Record existing dialogs before the page's click handler can open a new one.
-    button.addEventListener('click', () => {
-      const eventData = button.parentElement?.parentElement?.[reactKey]
-        ?.child?.dependencies?.firstContext?.memoizedValue?.event;
-      waitForEventDialog(button, eventData);
-    }, { capture: true });
-  });
+// React attaches its own key to each rendered node. Other scripts may have
+// attached their properties first, and a new React root can use a new key.
+function eventFrom(element) {
+  if (!element) return;
+  for (const key of Object.keys(element)) {
+    if (!key.startsWith('__react')) continue;
+    const event = element[key]?.child?.dependencies?.firstContext?.memoizedValue?.event;
+    if (event) return event;
+  }
 }
 
-waitForElement('.clear-both', () => {
-  enhanceAgenda();
-  const agendaObserver = new MutationObserver(records => {
-    const selector = '.clear-both, ' + agendaButtonSelector;
-    if (records.some(record => Array.from(record.addedNodes).some(node =>
-      node instanceof Element && (
-        node.matches(selector) || node.querySelector(selector) ||
-        (record.target instanceof Element && record.target.closest('.clear-both'))
-      )
-    ))) enhanceAgenda();
-  });
-  agendaObserver.observe(document.documentElement, { childList: true, subtree: true });
-});
+const renderedColumns = new WeakMap();
+const awaitingContext = new WeakSet();
+function enhanceCard(card) {
+  if (!card.isConnected || skipDetail()) return;
+  const event = eventFrom(card);
+  const column = card.querySelector('div.w-20.pt-2.pb-4.flex-shrink-0');
+  if (!event) {
+    // Hydration can attach the context without changing the existing HTML.
+    // Retry briefly only for likely agenda cards, never for the whole page.
+    if (column && !awaitingContext.has(card)) {
+      awaitingContext.add(card);
+      for (const delay of [100, 500, 2000]) {
+        setTimeout(() => {
+          if (awaitingContext.has(card)) enhanceCard(card);
+        }, delay);
+      }
+    }
+    return;
+  }
+  awaitingContext.delete(card);
 
-// Add calendar button for detail pages (exams/events)
-console.log('42Events Extension Loaded');
-console.log('Initial URL:', window.location.href);
+  const statusBadge = card.querySelector(':scope > .absolute.uppercase');
+  if (statusBadge?.textContent.trim().toLowerCase() === 'registered') {
+    statusBadge.textContent = `✅ ${statusBadge.textContent.trim()}`;
+    statusBadge.style.fontWeight = '700';
+  }
 
-// Run immediately and also after DOM is ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', addCalendarButtonForDetailPage);
-} else {
+  const begin = parseEventDate(event.beginAt);
+  if (!column || !Number.isFinite(begin.getTime())) return;
+  const previous = renderedColumns.get(column);
+  const day = Array.from(column.children)
+    .find(child => child === previous?.day || /^\d{1,2}$/.test(child.textContent.trim()));
+  const countdown = daysUntilLocalEventDate(begin);
+  if (previous?.start === begin.getTime() && previous.countdown === countdown &&
+      previous.day === day && previous.time.parentElement === column) return;
+
+  if (day) {
+    const relative = relativeEventDayLabel(begin);
+    const number = String(begin.getDate());
+    setAlternateLabel(day, relative ?? number, relative ? number : laterEventCountdown(begin));
+  }
+
+  const { time, alternate } = eventTimeFormatters();
+  const label = previous?.time ?? document.createElement('div');
+  label.className = 'font-bold';
+  setAlternateLabel(label, time.format(begin), alternate.format(begin));
+  if (label.parentElement !== column) column.append(label);
+  renderedColumns.set(column, { start: begin.getTime(), countdown, day, time: label });
+}
+
+// Capture before the page opens the dialog, even if a mobile layout wraps the
+// button differently or a new card has just replaced an existing card.
+document.addEventListener('click', event => {
+  if (skipDetail()) return;
+  // The mobile sidebar leaves an empty, fixed 80px strip on top of the
+  // date column. Only handle a tap on that strip directly over our label.
+  // Never redirect a sidebar control, a drag, or a tap through a dialog.
+  if (touchDevice && event.target.matches?.('div.fixed.top-0.flex.flex-col.items-center.z-50.w-20') &&
+      !document.querySelector('[role="dialog"][data-state="open"]')) {
+    const [, beneath] = document.elementsFromPoint(event.clientX, event.clientY);
+    if (beneath?.matches('.clear-both .w-20 button.event-alternate-42events')) beneath.click();
+    return;
+  }
+  const button = event.target.closest?.('button[aria-haspopup="dialog"]');
+  if (!button) return;
+  const card = button.closest('.clear-both');
+  const data = eventFrom(button.parentElement?.parentElement) ?? eventFrom(card);
+  if (data || card) waitForEventDialog(button, data);
+}, { capture: true });
+
+function refreshPage() {
+  if (skipDetail()) return;
+  document.querySelectorAll('.clear-both').forEach(enhanceCard);
+  linkifyVisibleEvents();
   addCalendarButtonForDetailPage();
 }
 
-// Also run when URL changes (for SPA navigation)
-let currentUrl = window.location.href;
-setInterval(() => {
-  if (window.location.href !== currentUrl) {
-    console.log('URL changed from', currentUrl, 'to', window.location.href);
-    currentUrl = window.location.href;
-    setTimeout(addCalendarButtonForDetailPage, 500);
+// Limit work to cards affected by a DOM change. No idle polling on other pages.
+const observer = new MutationObserver(records => {
+  for (const [link, url] of calendarFiles) {
+    if (!link.isConnected) {
+      URL.revokeObjectURL(url);
+      calendarFiles.delete(link);
+    }
   }
-}, 1000);
+  if (skipDetail()) return;
+  const cards = new Set();
+  for (const record of records) {
+    const target = record.target instanceof Element ? record.target : record.target.parentElement;
+    const card = target?.closest('.clear-both');
+    if (card) cards.add(card);
+    for (const node of record.addedNodes) {
+      if (!(node instanceof Element)) continue;
+      if (node.matches('.clear-both')) cards.add(node);
+      for (const child of node.querySelectorAll('.clear-both')) cards.add(child);
+    }
+  }
+  cards.forEach(enhanceCard);
+  linkifyVisibleEvents();
+  addCalendarButtonForDetailPage();
+});
+observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', refreshPage, { once: true });
+} else {
+  refreshPage();
+}
+window.addEventListener('popstate', refreshPage);
+window.addEventListener('pageshow', event => {
+  const previous = returningToAgenda;
+  returningToAgenda = undefined;
+  if (!event.persisted) return;
+  // Safari's back-forward cache can also restore the open Intra sheet.
+  // Dismiss that sheet via its normal Escape handler, never a registration button.
+  if (previous && isEventDialogOpen(previous)) {
+    previous.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  }
+  refreshPage();
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshPage();
+});
+})();

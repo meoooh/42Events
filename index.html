@@ -12,6 +12,7 @@
       .open { display: block; padding: 10px 14px; background: #006b72; color: white; border-radius: 6px; text-align: center; text-decoration: none; font-weight: 600; }
       .note { font-size: 12px; color: #52626b; }
       footer { margin-top: 18px; font-size: 12px; }
+      #build-version { display: block; margin-top: 12px; text-align: center; font: 12px/1.5 ui-monospace, monospace; color: #52626b; }
     </style>
   </head>
   <body>
@@ -20,7 +21,7 @@
     <a class="open" href="https://profile.intra.42.fr/" target="_blank" rel="noopener noreferrer">Open 42 Intra</a>
     <ol>
       <li>Sign in with your existing 42 account.</li>
-      <li>Refresh your profile and view the event list.</li>
+      <li>Reload your profile. Click dates to see a countdown or times to switch clock formats.</li>
       <li>Open an event, then select the calendar button.</li>
       <li>Review the details in Google Calendar and save if you wish.</li>
     </ol>
@@ -30,5 +31,7 @@
       &middot;
       <a href="https://github.com/meoooh/42Events/blob/master/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a>
     </footer>
+    <small id="build-version"></small>
+    <script src="scripts/popup-version.js"></script>
   </body>
 </html>

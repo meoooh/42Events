@@ -3,6 +3,8 @@
   "private": true,
   "type": "commonjs",
   "scripts": {
+    "prepare": "python3 scripts/revision.py",
+    "pretest": "python3 scripts/revision.py",
     "test": "TZ=Europe/Berlin node --test && python3 -m unittest discover -s tests -p 'test_*.py'"
   },
   "devDependencies": {

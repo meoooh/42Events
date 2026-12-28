@@ -12,6 +12,8 @@ EXPECTED_FILES = {
     "icon.png",
     "index.html",
     "scripts/index.js",
+    "scripts/popup-version.js",
+    "revision.txt",
     "PRIVACY.md",
 }
 
@@ -28,6 +30,8 @@ class PackageTests(unittest.TestCase):
         package = ROOT / "dist" / f"42-events-chrome-{self.version}.zip"
         with zipfile.ZipFile(package) as archive:
             self.assertEqual(set(archive.namelist()), EXPECTED_FILES)
+            self.assertEqual(archive.read("revision.txt"), subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT))
+            self.assertIn(b'src="scripts/popup-version.js"', archive.read("index.html"))
             manifest = json.loads(archive.read("manifest.json"))
 
         self.assertEqual(manifest["version"], self.version)
@@ -42,6 +46,8 @@ class PackageTests(unittest.TestCase):
         package = ROOT / "dist" / f"42_events-{self.version}.xpi"
         with zipfile.ZipFile(package) as archive:
             self.assertEqual(set(archive.namelist()), EXPECTED_FILES)
+            self.assertEqual(archive.read("revision.txt"), subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT))
+            self.assertIn(b'src="scripts/popup-version.js"', archive.read("index.html"))
             manifest = json.loads(archive.read("manifest.json"))
 
         gecko = manifest["browser_specific_settings"]["gecko"]

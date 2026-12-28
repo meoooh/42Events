@@ -41,8 +41,8 @@ git clone https://github.com/meoooh/42Events.git # copy & paste this
 
 - After installation, simply refresh your 42 profile page.
 - The extension will automatically enhance your experience.
-- Event times use your browser's local time zone and default clock format. Hover over the start time in the agenda or the time range in an event dialog to see the same times in the other format (12-hour or 24-hour).
-- Agenda dates show `Today` for today's events and `D-1` for tomorrow's events. Other future dates keep their number and show the `D-n` countdown on hover; hovering over `Today` or `D-1` shows the day number.
+- Click a date to switch between the day number and a countdown. Today's events start with `Today`, tomorrow's with `D-1` and later dates with the day number. Click again to switch back.
+- Click an event time or the time range in the dialog to switch between 12-hour and 24-hour clocks in your local time zone.
 - Open an event and select the calendar button to prepare a Google Calendar event. Review its details before saving; the extension does not save calendar entries automatically.
 - An existing 42 account is required to access 42 Intra.
 
@@ -52,7 +52,9 @@ See the [42 Events privacy policy](PRIVACY.md) for local processing and the even
 
 ## Chrome Web Store package
 
-Run `python3 scripts/package_chrome.py` to create the upload ZIP in `dist/`. The package contains the bundled extension files and omits Firefox-only manifest settings. The source manifest retains Firefox support.
+The popup shows the installed version and short Git revision. For unpacked builds, run `python3 scripts/revision.py` after switching commits. The package scripts read the current revision automatically.
+
+Run `python3 scripts/package_firefox.py` to build the Firefox XPI. Run `python3 scripts/package_chrome.py` to create the upload ZIP in `dist/`. The package contains the bundled extension files and omits Firefox-only manifest settings. The source manifest retains Firefox support.
 
 ## Tests
 

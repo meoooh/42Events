@@ -2,3 +2,11 @@
 /node_modules/
 __pycache__/
 *.py[cod]
+
+# Xcode per-user state and local build artifacts
+xcuserdata/
+*.xcuserstate
+.DS_Store
+
+# Generated for an unpacked Chrome/Firefox checkout
+/revision.txt
