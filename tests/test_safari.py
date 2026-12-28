@@ -76,8 +76,8 @@ class SafariTests(unittest.TestCase):
         project = self.project["build-settings"]
         mac, extension = self.project["targets"][2:]
         self.assertEqual(mac["build-settings"]["PRODUCT_NAME"], "$(MAC_APP_NAME)")
-        for config, name, bundle in (("Debug", "42 Events Debug", "dev.meoooh.intraevents.debug"),
-                                     ("Release", "42 Events", "dev.meoooh.intraevents")):
+        for config, name, bundle in (("Debug", "42 Events Debug", "enhanced.42events.debug"),
+                                     ("Release", "42 Events", "enhanced.42events")):
             with self.subTest(config=config):
                 self.assertEqual(project[f"MAC_APP_NAME[config={config}]"], name)
                 self.assertEqual(project[f"MAC_APP_BUNDLE_ID[config={config}]"], bundle)

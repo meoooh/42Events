@@ -252,7 +252,7 @@
           "-framework",
           "WebKit"
         ],
-        "PRODUCT_BUNDLE_IDENTIFIER": "dev.meoooh.intraevents",
+        "PRODUCT_BUNDLE_IDENTIFIER": "enhanced.42events",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
         "SWIFT_APPROACHABLE_CONCURRENCY": "YES",
@@ -308,7 +308,7 @@
           "-framework",
           "SafariServices"
         ],
-        "PRODUCT_BUNDLE_IDENTIFIER": "dev.meoooh.intraevents.Extension",
+        "PRODUCT_BUNDLE_IDENTIFIER": "enhanced.42events.Extension",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "SKIP_INSTALL": "YES",
         "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
@@ -529,8 +529,8 @@
     "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",
     "SWIFT_OPTIMIZATION_LEVEL[config=Debug]": "-Onone",
     "VALIDATE_PRODUCT[config=Release]": "YES",
-    "MAC_APP_BUNDLE_ID[config=Debug]": "dev.meoooh.intraevents.debug",
-    "MAC_APP_BUNDLE_ID[config=Release]": "dev.meoooh.intraevents",
+    "MAC_APP_BUNDLE_ID[config=Debug]": "enhanced.42events.debug",
+    "MAC_APP_BUNDLE_ID[config=Release]": "enhanced.42events",
     "MAC_APP_NAME[config=Debug]": "42 Events Debug",
     "MAC_APP_NAME[config=Release]": "42 Events",
     "MARKETING_VERSION": "1.0.1",
